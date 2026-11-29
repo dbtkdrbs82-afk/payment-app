@@ -940,7 +940,7 @@ export function mountKorpayMidAssignment(merchantId: number) {
     midInput.dataset.poolBound = 'true'
     midInput.readOnly = true
     mkeyInput.readOnly = true
-    mkeyInput.type = 'password'
+    mkeyInput.type = 'text'
 
     const occupied = Boolean(
       midInput.value.trim() ||
