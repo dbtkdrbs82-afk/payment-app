@@ -20,43 +20,97 @@ export async function renderPgAdminMobile(
     }
   
   
-    /* NXG_MOBILE_ADMIN_BACK_GUARD_V3 */
+    /* NXG_MOBILE_ADMIN_BACK_GUARD_V4 */
 
     type MobileAdminPage =
       'merchant' | 'payment' | 'organization'
-
-    const mobileAdminPageHistory: MobileAdminPage[] = []
-
-    let mobileAdminHandleBack = () => {}
 
     const mobileAdminBackActive = () =>
       location.pathname === '/pg-admin-mobile' &&
       sessionStorage.getItem('admin_id') === adminId
 
-    if (history.state?.nxgMobileAdmin !== 'top') {
-      history.replaceState(
-        { nxgMobileAdmin: 'base' },
-        '',
-        location.href
-      )
+    const normalizeMobilePage = (
+      value: unknown
+    ): MobileAdminPage => {
+      if (value === 'payment') return 'payment'
+      if (value === 'organization' && adminRole !== 'MANAGER') {
+        return 'organization'
+      }
+      return 'merchant'
+    }
+
+    const mobileAdminState = (
+      page: MobileAdminPage,
+      detailId: number | null = null
+    ) => ({
+      nxgMobileAdminV4: 'page',
+      account: adminId,
+      page,
+      detailId
+    })
+
+    const isMobileAdminState = (state: any) =>
+      state?.nxgMobileAdminV4 === 'page' &&
+      state.account === adminId
+
+    if (!isMobileAdminState(history.state)) {
+      history.replaceState({
+        nxgMobileAdminV4: 'root',
+        account: adminId
+      }, '', location.href)
 
       history.pushState(
-        { nxgMobileAdmin: 'top' },
+        mobileAdminState(
+          normalizeMobilePage(
+            sessionStorage.getItem('mobile_admin_page')
+          )
+        ),
         '',
         location.href
       )
     }
 
-    window.addEventListener('popstate', () => {
+    let mobileAdminHandleHistory = (_state: any) => {}
+
+    const mobileAdminNavigate = (
+      page: MobileAdminPage,
+      detailId: number | null = null
+    ) => {
+      const current = history.state
+
+      if (
+        isMobileAdminState(current) &&
+        current.page === page &&
+        current.detailId === detailId
+      ) return
+
+      const state = mobileAdminState(page, detailId)
+
+      history.pushState(state, '', location.href)
+      mobileAdminHandleHistory(state)
+    }
+
+    window.addEventListener('popstate', event => {
       if (!mobileAdminBackActive()) return
 
-      history.pushState(
-        { nxgMobileAdmin: 'top' },
-        '',
-        location.href
-      )
+      if (
+        event.state?.nxgMobileAdminV4 === 'root' &&
+        event.state?.account === adminId
+      ) {
+        history.forward()
+        return
+      }
 
-      mobileAdminHandleBack()
+      if (isMobileAdminState(event.state)) {
+        mobileAdminHandleHistory(event.state)
+      }
+    })
+
+    window.addEventListener('beforeunload', event => {
+      if (!mobileAdminBackActive()) return
+
+      event.preventDefault()
+      event.returnValue = ''
     })
 
 const escapeHtml = (
@@ -1333,7 +1387,7 @@ const escapeHtml = (
           ?.addEventListener(
             'click',
             () => {
-              void renderMerchantPage()
+              history.back()
             }
           )
   
@@ -1876,9 +1930,7 @@ const escapeHtml = (
                           merchant
                         ) {
   
-                          renderMerchantDetail(
-                            merchant
-                          )
+                          mobileAdminNavigate('merchant', Number(merchant.id))
   
                         }
   
@@ -3706,14 +3758,7 @@ const escapeHtml = (
                     'organization'
   
   
-              const currentPage =
-                sessionStorage.getItem('mobile_admin_page') as MobileAdminPage | null
-
-              if (currentPage && currentPage !== page) {
-                mobileAdminPageHistory.push(currentPage)
-              }
-
-              void selectPage(page)
+              mobileAdminNavigate(normalizeMobilePage(page))
   
             }
           )
@@ -3722,56 +3767,33 @@ const escapeHtml = (
       )
   
   
-    mobileAdminHandleBack = () => {
-      const detailBack =
-        document.querySelector<HTMLButtonElement>(
-          '#mobile-merchant-back'
-        )
+    let mobileAdminLastView = ''
 
-      if (detailBack) {
-        detailBack.click()
-        return
-      }
+    mobileAdminHandleHistory = (state: any) => {
+      if (!mobileAdminBackActive()) return
+      if (!isMobileAdminState(state)) return
 
-      const previousPage = mobileAdminPageHistory.pop()
+      const page = normalizeMobilePage(state.page)
+      const detailId = Number(state.detailId || 0)
+      const viewKey = page + ':' + detailId
 
-      if (previousPage) {
-        void selectPage(previousPage)
-      }
+      if (viewKey === mobileAdminLastView) return
+      mobileAdminLastView = viewKey
+
+      void selectPage(page).then(() => {
+        if (!mobileAdminBackActive()) return
+        if (mobileAdminLastView !== viewKey) return
+
+        if (page === 'merchant' && detailId > 0) {
+          const merchant = getVisibleMerchants().find(
+            (item: any) => Number(item.id) === detailId
+          )
+
+          if (merchant) renderMerchantDetail(merchant)
+        }
+      })
     }
 
-const savedPage =
-      sessionStorage.getItem(
-        'mobile_admin_page'
-      )
-  
-  
-    if (
-      savedPage ===
-        'payment'
-    ) {
-  
-      await selectPage(
-        'payment'
-      )
-  
-    } else if (
-      savedPage ===
-        'organization' &&
-      adminRole !==
-        'MANAGER'
-    ) {
-  
-      await selectPage(
-        'organization'
-      )
-  
-    } else {
-  
-      await selectPage(
-        'merchant'
-      )
-  
-    }
-  
+    mobileAdminHandleHistory(history.state)
+
   }
