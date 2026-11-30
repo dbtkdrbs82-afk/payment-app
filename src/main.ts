@@ -958,15 +958,15 @@ const smsPaymentNotice =
 
   if (paymentToken && smsPaymentStatus === 'paid' && smsManualCompletion) {
     app.innerHTML = `
-      <div class="page sms-payment-page">
-        <div class="payment-card">
+      <div class="page sms-payment-page" style="min-height:100vh;min-height:100dvh;display:flex;align-items:center;justify-content:center;box-sizing:border-box;">
+        <div class="payment-card" style="margin:0 auto;">
           <h1>결제가 완료되었습니다</h1>
           ${smsManualCompletion.callNumber !== null ? `
             <p class="order-number-title">주문번호</p>
             <div class="order-number-box">${smsManualCompletion.callNumber}번</div>
           ` : ''}
           <p class="payment-amount">결제금액 : ${smsManualCompletion.amount.toLocaleString('ko-KR')}원</p>
-          <p>정상적으로 결제되었습니다.<br>중복 결제하지 않으셔도 됩니다.</p>
+          <p>정상적으로 결제되었습니다.<br>감사합니다.</p>
         </div>
       </div>
     `
