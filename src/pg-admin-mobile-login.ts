@@ -1,5 +1,5 @@
 export async function renderPgAdminMobileLogin(
-    app: HTMLDivElement
+    app: HTMLDivElement, supabase: any
   ) {
   
     const existingAdminId =
@@ -374,9 +374,17 @@ export async function renderPgAdminMobileLogin(
         )
   
   
-        location.replace(
+        
+        const { renderPgAdminMobile } =
+          await import('./pg-admin-mobile')
+
+        history.replaceState(
+          {},
+          '',
           '/pg-admin-mobile'
         )
+
+        await renderPgAdminMobile(app, supabase)
   
   
       } catch (error) {

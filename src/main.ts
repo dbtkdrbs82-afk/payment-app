@@ -5863,9 +5863,7 @@ document.querySelector('#receipt-close-btn')
     './pg-admin-mobile-login'
   )
 
-  await renderPgAdminMobileLogin(
-    app
-  )
+  await renderPgAdminMobileLogin(app, supabase)
 
 } else if (path === '/pg-admin-mobile') {
 
