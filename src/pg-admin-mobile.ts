@@ -19,7 +19,14 @@ export async function renderPgAdminMobile(
     }
   
   
-    /* NXG_MOBILE_ADMIN_BACK_GUARD_V2 */
+    /* NXG_MOBILE_ADMIN_BACK_GUARD_V3 */
+
+    type MobileAdminPage =
+      'merchant' | 'payment' | 'organization'
+
+    const mobileAdminPageHistory: MobileAdminPage[] = []
+
+    let mobileAdminHandleBack = () => {}
 
     const mobileAdminBackActive = () =>
       location.pathname === '/pg-admin-mobile' &&
@@ -39,16 +46,16 @@ export async function renderPgAdminMobile(
       )
     }
 
-    window.addEventListener('popstate', (event) => {
+    window.addEventListener('popstate', () => {
       if (!mobileAdminBackActive()) return
 
-      if (event.state?.nxgMobileAdmin === 'base') {
-        document.querySelector<HTMLButtonElement>(
-          '#mobile-merchant-back'
-        )?.click()
+      history.pushState(
+        { nxgMobileAdmin: 'top' },
+        '',
+        location.href
+      )
 
-        history.forward()
-      }
+      mobileAdminHandleBack()
     })
 
 const escapeHtml = (
@@ -3696,9 +3703,15 @@ const escapeHtml = (
                     'organization'
   
   
-              void selectPage(
-                page
-              )
+              const currentPage =
+                sessionStorage.getItem('mobile_admin_page')
+                  as MobileAdminPage | null
+
+              if (currentPage && currentPage !== page) {
+                mobileAdminPageHistory.push(currentPage)
+              }
+
+              void selectPage(page)
   
             }
           )
@@ -3707,7 +3720,25 @@ const escapeHtml = (
       )
   
   
-    const savedPage =
+    mobileAdminHandleBack = () => {
+      const detailBack =
+        document.querySelector<HTMLButtonElement>(
+          '#mobile-merchant-back'
+        )
+
+      if (detailBack) {
+        detailBack.click()
+        return
+      }
+
+      const previousPage = mobileAdminPageHistory.pop()
+
+      if (previousPage) {
+        void selectPage(previousPage)
+      }
+    }
+
+const savedPage =
       sessionStorage.getItem(
         'mobile_admin_page'
       )
