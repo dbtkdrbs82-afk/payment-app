@@ -19,7 +19,40 @@ export async function renderPgAdminMobile(
     }
   
   
-    const escapeHtml = (
+    /* NXG_MOBILE_ADMIN_BACK_GUARD */
+    const mobileAdminBackActive = () =>
+      location.pathname === '/pg-admin-mobile' &&
+      sessionStorage.getItem('admin_id') === adminId
+
+    const keepMobileAdminHistory = () => {
+      if (!mobileAdminBackActive()) return
+
+      history.pushState(
+        { nxgMobileAdmin: true },
+        '',
+        location.href
+      )
+    }
+
+    keepMobileAdminHistory()
+
+    document.addEventListener(
+      'click',
+      keepMobileAdminHistory,
+      { once: true, capture: true }
+    )
+
+    window.addEventListener('popstate', () => {
+      if (!mobileAdminBackActive()) return
+
+      keepMobileAdminHistory()
+
+      document.querySelector<HTMLButtonElement>(
+        '#mobile-merchant-back'
+      )?.click()
+    })
+
+const escapeHtml = (
       value: unknown
     ) => {
       return String(
