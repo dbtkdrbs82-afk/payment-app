@@ -3704,8 +3704,7 @@ const escapeHtml = (
   
   
               const currentPage =
-                sessionStorage.getItem('mobile_admin_page')
-                  as MobileAdminPage | null
+                sessionStorage.getItem('mobile_admin_page') as MobileAdminPage | null
 
               if (currentPage && currentPage !== page) {
                 mobileAdminPageHistory.push(currentPage)
