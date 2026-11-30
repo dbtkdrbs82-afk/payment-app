@@ -75,6 +75,7 @@ export default async function handler(
         status,
         expires_at,
         payment_started_at,
+        payment_method,
         pg_order_id
       `)
       .eq('token_hash', tokenHash)
@@ -129,6 +130,27 @@ export default async function handler(
         payment.pg_company === pgCompany &&
         Number(payment.amount) === Number(request.amount)
       ) {
+        // SMS manual only: return the actual saved order number for this token.
+        if (request.payment_method === 'manual' && request.status === 'paid' && pgCompany === '코페이') {
+          const { data: order, error: orderError } = await supabase
+            .from('orders')
+            .select('call_number')
+            .eq('merchant_id', request.merchant_id)
+            .eq('pg_order_id', orderId)
+            .eq('payment_id', payment.id)
+            .maybeSingle()
+          if (orderError) console.error('SMS manual order number lookup failed:', orderError.code)
+          const callNumber = Number(order?.call_number)
+          return res.status(200).json({
+            success: true,
+            status: 'paid',
+            needsFinish: false,
+            manualCompletion: {
+              amount: Number(payment.amount),
+              callNumber: !orderError && Number.isSafeInteger(callNumber) && callNumber > 0 ? callNumber : null
+            }
+          })
+        }
         return res.status(200).json({
           success: true,
           status: 'paid',

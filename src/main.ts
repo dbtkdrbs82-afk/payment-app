@@ -835,6 +835,7 @@ document.querySelector<HTMLButtonElement>('#message-view-button')!
     value.replace(/[^\uAC00-\uD7A3A-Za-z0-9 ]/g, ' ').trim().slice(0, 50) || 'NXG PICK'
   let smsManualEnabled = false
   let smsPaymentStatus = 'pending'
+  let smsManualCompletion: { amount: number; callNumber: number | null } | null = null
 
   if (paymentToken) {
     try {
@@ -858,6 +859,17 @@ document.querySelector<HTMLButtonElement>('#message-view-button')!
         response.ok && result.success === true
           ? String(result.status || 'review')
           : 'review'
+
+      if (smsPaymentStatus === 'paid' && result.manualCompletion) {
+        const verifiedAmount = Number(result.manualCompletion.amount)
+        const verifiedNumber = Number(result.manualCompletion.callNumber)
+        if (Number.isSafeInteger(verifiedAmount) && verifiedAmount > 0) {
+          smsManualCompletion = {
+            amount: verifiedAmount,
+            callNumber: Number.isSafeInteger(verifiedNumber) && verifiedNumber > 0 ? verifiedNumber : null
+          }
+        }
+      }
 
     } catch (error) {
       console.error('SMS 결제 상태 확인 오류:', error)
@@ -944,7 +956,21 @@ const smsPaymentNotice =
     }
   }
 
-  if (!paymentToken || !merchantId || !productName || !amount || smsPaymentStatus !== 'pending') {
+  if (paymentToken && smsPaymentStatus === 'paid' && smsManualCompletion) {
+    app.innerHTML = `
+      <div class="page sms-payment-page">
+        <div class="payment-card">
+          <h1>결제가 완료되었습니다</h1>
+          ${smsManualCompletion.callNumber !== null ? `
+            <p class="order-number-title">주문번호</p>
+            <div class="order-number-box">${smsManualCompletion.callNumber}번</div>
+          ` : ''}
+          <p class="payment-amount">결제금액 : ${smsManualCompletion.amount.toLocaleString('ko-KR')}원</p>
+          <p>정상적으로 결제되었습니다.<br>중복 결제하지 않으셔도 됩니다.</p>
+        </div>
+      </div>
+    `
+  } else if (!paymentToken || !merchantId || !productName || !amount || smsPaymentStatus !== 'pending') {
 
     app.innerHTML = `
       <div class="page sms-payment-page">
