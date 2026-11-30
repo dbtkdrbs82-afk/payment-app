@@ -2544,13 +2544,18 @@ if (isManualPayment) {
       }
     )
 
-    document
-  .querySelector(
-    '#merchant-mobile-password-open'
-  )
-  ?.addEventListener(
+    document.addEventListener(
     'click',
-    () => {
+    (event) => {
+      if (location.pathname !== '/merchant-app/home') return
+
+      const target = event.target
+
+      if (
+        !(target instanceof Element) ||
+        !target.closest('#merchant-mobile-password-open')
+      ) return
+
 
       document
         .querySelector(
@@ -2845,59 +2850,57 @@ if (isManualPayment) {
             }
 
 
-            const passwordResponse =
-  await fetch(
-    '/api/merchant-password-change',
+            const saveButton =
+  document.querySelector<HTMLButtonElement>(
+    '#merchant-mobile-password-save'
+  )
+
+if (saveButton?.disabled) return
+if (saveButton) saveButton.disabled = true
+
+try {
+  const passwordResponse = await fetch(
+    nxgCancelUrl('/api/merchant-password-change'),
     {
       method: 'POST',
-
-      credentials: 'include',
-
+      credentials: (window as any).Capacitor?.isNativePlatform?.()
+        ? 'omit'
+        : 'include',
       headers: {
-        'Content-Type':
-          'application/json'
+        ...(await nxgCancelHeaders()),
+        'Content-Type': 'application/json'
       },
-
-      body:
-        JSON.stringify({
-          currentPassword:
-            currentPassword,
-
-          newPassword:
-            newPassword
-        })
+      body: JSON.stringify({
+        currentPassword,
+        newPassword
+      })
     }
   )
 
+  const passwordResult =
+    await passwordResponse.json().catch(() => null)
 
-const passwordResult =
-  await passwordResponse.json()
+  if (!passwordResponse.ok || !passwordResult?.success) {
+    alert(
+      passwordResult?.message ||
+      '비밀번호 변경에 실패했습니다.'
+    )
+    return
+  }
 
+  alert('비밀번호가 변경되었습니다.')
 
-if (
-  !passwordResponse.ok ||
-  !passwordResult?.success
-) {
-
-  alert(
-    passwordResult?.message ||
-    '비밀번호 변경에 실패했습니다.'
-  )
-
-  return
-}
-
-
-alert(
-  '비밀번호가 변경되었습니다.'
-)
-
-
-document
-  .querySelector(
+  document.querySelector(
     '#merchant-mobile-password-modal'
+  )?.remove()
+
+} catch (error) {
+  alert(
+    '비밀번호 변경 요청을 확인하지 못했습니다. 로그인 상태와 인터넷 연결을 확인해 주세요.'
   )
-  ?.remove()
+} finally {
+  if (saveButton) saveButton.disabled = false
+}
 
           }
         )

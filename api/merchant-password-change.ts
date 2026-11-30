@@ -149,6 +149,28 @@ import type {
     )
   
   
+    /* NXG_NATIVE_PASSWORD_CHANGE */
+    res.setHeader('Vary', 'Origin')
+
+    const origin = String(req.headers.origin || '')
+    const nativeOrigins = [
+      'https://localhost',
+      'http://localhost',
+      'capacitor://localhost'
+    ]
+
+    if (nativeOrigins.includes(origin)) {
+      res.setHeader('Access-Control-Allow-Origin', origin)
+      res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS')
+      res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type')
+    }
+
+    if (req.method === 'OPTIONS') {
+      return res.status(
+        nativeOrigins.includes(origin) ? 204 : 403
+      ).end()
+    }
+
     if (req.method !== 'POST') {
       return res.status(405).json({
         success: false,
@@ -171,11 +193,20 @@ import type {
     }
   
   
-    const token =
-      getCookie(
-        req.headers.cookie,
-        'nxg_merchant_session'
-      )
+    const authorization = String(
+      req.headers.authorization || ''
+    )
+
+    const bearer = authorization.match(
+      /^Bearer\s+([^\s]+)$/i
+    )?.[1] || ''
+
+    const token = authorization
+      ? bearer
+      : getCookie(
+          req.headers.cookie,
+          'nxg_merchant_session'
+        )
   
   
     const merchantSession =
