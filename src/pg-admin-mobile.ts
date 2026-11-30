@@ -1,3 +1,4 @@
+import { mountNxgAdminSchedules } from './nxg-admin-schedule-ui'
 export async function renderPgAdminMobile(
     app: HTMLDivElement,
     supabase: any
@@ -980,6 +981,8 @@ const escapeHtml = (
       `
   
   
+    mountNxgAdminSchedules('mobile')
+
     const content =
       document.querySelector<HTMLDivElement>(
         '#mobile-admin-content'

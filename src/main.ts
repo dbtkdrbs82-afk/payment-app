@@ -1,3 +1,4 @@
+import { mountNxgAdminSchedules } from './nxg-admin-schedule-ui'
 import './style.css'
 import { mountNxgNoticeAdmin } from './nxg-notice-ui'
 import './pg-admin-fold.css'
@@ -5970,6 +5971,8 @@ if (!sessionStorage.getItem('admin_id')) {
 `
    
   if (adminRole === 'MASTER') mountNxgNoticeAdmin()
+  mountNxgAdminSchedules('pc')
+
   document.querySelector('.admin-table-scroll')?.classList.add('payment-table-scroll')
 document.querySelector('.admin-table')?.classList.add('payment-admin-table')
        function formatDate(dateText: string) {
