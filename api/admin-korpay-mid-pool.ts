@@ -141,6 +141,31 @@ export default async function handler(
 
     const action = String(req.body?.action || '')
 
+    if (action === 'direct_edit') {
+      const body = req.body || {};
+
+      const { data, error } = await supabase.rpc(
+        'nxg_korpay_direct_edit',
+        {
+          p_merchant_id: Number(body.merchant_id),
+          p_mid_type: body.mid_type,
+          p_slot: Number(body.slot),
+          p_field: body.field,
+          p_expected_mid: body.expected_mid,
+          p_expected_value: body.expected_value,
+          p_new_value: body.new_value
+        }
+      );
+
+      if (error) throw error;
+
+      return res.status(200).json({
+        success: true,
+        changed: data?.changed
+      });
+    }
+
+
     // nxg-terminal-mid-only: the existing MASTER session check above applies.
     if (action === 'terminal_mid_only') {
       const merchantId = Number(req.body?.merchant_id)
