@@ -42133,7 +42133,7 @@ if (kioskSuccessRecoveryUrl) {
 
       const { data: kioskMerchant } = await supabase
   .from('merchants')
-  .select('merchant_type')
+  .select('merchant_type, merchant_name')
   .eq('id', merchantId)
   .maybeSingle()
 
@@ -42900,6 +42900,25 @@ ${
                  </div>
         `
      
+
+        const kioskStoreName = String(
+          kioskMerchant?.merchant_name || ''
+        ).trim();
+
+        const kioskTitle = document.getElementById(
+          'kiosk-main-home-title'
+        );
+
+        if (kioskTitle && kioskStoreName) {
+          const storeLabel = document.createElement('span');
+          storeLabel.textContent = ' | ' + kioskStoreName;
+          storeLabel.style.fontSize = '0.65em';
+          storeLabel.style.fontWeight = '700';
+          storeLabel.style.overflowWrap = 'anywhere';
+          kioskTitle.style.maxWidth = '100%';
+          kioskTitle.appendChild(storeLabel);
+        }
+
         if (
           kioskSource === 'merchant-card'
         ) {
