@@ -12778,7 +12778,7 @@ rows.forEach((row) => {
       const { data: payments, error } = await (async () => {
 
         const allPayments: any[] = []
-        const pageSize = 500
+        const pageSize = 1000
       
         let lastId: number | null = null
         let expectedCount: number | null = null
@@ -12787,7 +12787,7 @@ rows.forEach((row) => {
       
           let query = supabase
             .from('payments')
-            .select('*', { count: 'exact' })
+            .select('*', allPayments.length === 0 ? { count: 'exact' } : undefined)
             .order('id', { ascending: false })
             .limit(pageSize)
       
@@ -12814,7 +12814,7 @@ rows.forEach((row) => {
             }
           }
       
-          const rows = data || []
+          const rows: any[] = data || []
       
           if (rows.length === 0) {
             break
@@ -12824,7 +12824,7 @@ rows.forEach((row) => {
       
           lastId = Number(rows[rows.length - 1].id)
       
-          if (rows.length < pageSize) {
+          if (allPayments.length >= expectedCount) {
             break
           }
         }
