@@ -13845,6 +13845,15 @@ const endDate =
     '#payout-pg-filter'
   )?.value || '전체'
 
+        const incomingDateFormatter = new Intl.DateTimeFormat('en-CA', {
+          timeZone: 'Asia/Seoul',
+          year: 'numeric',
+          month: 'numeric',
+          day: 'numeric'
+        })
+
+        const incomingDateCache = new Map<string, string>()
+
         const incomingExpectedAmount =
   (payments || []).reduce((sum, row: any) => {
 
@@ -13883,15 +13892,21 @@ const endDate =
       return sum
     }
 
-    const koreaDate = new Date(row.created_at)
-      .toLocaleDateString('en-CA', {
-        timeZone: 'Asia/Seoul'
-      })
+    const createdDate = new Date(row.created_at)
+    const koreaDate = Number.isNaN(createdDate.getTime())
+      ? createdDate.toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' })
+      : incomingDateFormatter.format(createdDate)
 
-    const depositDate = getPayoutDate(
-      koreaDate + 'T12:00:00',
-      String(korpayCycle)
-    )
+    const dateCacheKey = koreaDate + '_' + korpayCycle
+    let depositDate = incomingDateCache.get(dateCacheKey)
+
+    if (depositDate === undefined) {
+      depositDate = getPayoutDate(
+        koreaDate + 'T12:00:00',
+        String(korpayCycle)
+      )
+      incomingDateCache.set(dateCacheKey, depositDate)
+    }
 
     if (startDate && depositDate < startDate) {
       return sum
