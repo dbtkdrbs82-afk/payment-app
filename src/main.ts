@@ -13848,121 +13848,82 @@ const endDate =
         const incomingExpectedAmount =
   (payments || []).reduce((sum, row: any) => {
 
-    if (
-      row.status === 'cancel' ||
-      row.payout_status === '출금제외' ||
-      row.settlement_status === '취소'
-    ) {
-      return sum
-    }
-
     const pgCompany =
       String(row.pg_company || '').trim()
 
-      if (
-        selectedPayoutPg !== '전체' &&
-        pgCompany !== selectedPayoutPg
-      ) {
-        return sum
-      }
-
-    let depositDate = ''
-
-    // 토스
-    // 가맹점 정산주기와 관계없이 결제 후 4영업일
-    if (pgCompany === '토스페이먼츠') {
-      depositDate =
-        getTossDepositDate(
-          row.created_at
-        )
-    }
-
-    // 코페이
-    // 가맹점 신청서의 정산주기 적용
-    else if (pgCompany === '코페이') {
-      const settlementCycle =
-        settlementCycleMap.get(
-          Number(row.merchant_id)
-        ) || '1일'
-
-      depositDate =
-        getPayoutDate(
-          row.created_at,
-          settlementCycle
-        )
-    }
-
-    else {
+    if (pgCompany !== '\uCF54\uD398\uC774') {
       return sum
     }
 
     if (
-      startDate &&
-      depositDate < startDate
+      selectedPayoutPg !== '\uC804\uCCB4' &&
+      selectedPayoutPg !== pgCompany
     ) {
       return sum
     }
 
     if (
-      endDate &&
-      depositDate > endDate
+      !['paid', 'partial_cancel'].includes(row.status) ||
+      row.payout_status === '\uCD9C\uAE08\uC81C\uC678' ||
+      row.settlement_status === '\uCDE8\uC18C'
     ) {
       return sum
     }
 
-    const amount =
-      Number(row.amount || 0)
+    const merchantCycle =
+      settlementCycleMap.get(Number(row.merchant_id))
+      || '1\uC77C'
 
-    // 토스 실제 NXG 입금예정금액
-    if (pgCompany === '토스페이먼츠') {
-      const pgFee =
-        Math.floor(
-          amount * 1.37 / 100
-        )
+    const korpayCycle =
+      merchantCycle === '1\uC77C' ? 1 :
+      ['3\uC77C', '4\uC77C', '7\uC77C']
+        .includes(merchantCycle) ? 3 : 0
 
-      const pgVat =
-        Math.floor(
-          pgFee * 0.1
-        )
-
-      return (
-        sum +
-        amount -
-        pgFee -
-        pgVat
-      )
+    if (korpayCycle === 0) {
+      return sum
     }
 
-    // 코페이 입금예정금액
+    const koreaDate = new Date(row.created_at)
+      .toLocaleDateString('en-CA', {
+        timeZone: 'Asia/Seoul'
+      })
+
+    const depositDate = getPayoutDate(
+      koreaDate + 'T12:00:00',
+      String(korpayCycle)
+    )
+
+    if (startDate && depositDate < startDate) {
+      return sum
+    }
+
+    if (endDate && depositDate > endDate) {
+      return sum
+    }
+
+    const amount = Number(row.amount || 0)
+
+    const netAmount =
+      row.status === 'partial_cancel'
+        ? Math.max(0, amount - Number(row.cancel_amount || 0))
+        : amount
+
     const paymentMethod =
       String(row.payment_method || '').trim().toLowerCase()
-
-    const settlementCycle =
-      settlementCycleMap.get(Number(row.merchant_id)) || "1"
-
-    const isOneDay =
-      String(settlementCycle).match(/\d+/)?.[0] === '1'
 
     const isManual =
       paymentMethod.includes('\uC218\uAE30') ||
       paymentMethod === 'manual'
 
-    const korpayFeeBps = isManual
-      ? (isOneDay ? 95 : 80)
-      : (isOneDay ? 75 : 60)
+    const feeBps = isManual
+      ? (korpayCycle === 1 ? 95 : 80)
+      : (korpayCycle === 1 ? 75 : 60)
 
-    const korpayAmount =
-      row.status === 'partial_cancel'
-        ? Math.max(0, amount - Number(row.cancel_amount || 0))
-        : amount
+    const pgFee = Math.floor(netAmount * feeBps / 10000)
+    const pgVat = Math.floor(pgFee / 10)
 
-    const korpayFee = Math.floor(
-      korpayAmount * korpayFeeBps / 10000
-    )
+    return sum + netAmount - pgFee - pgVat
 
-    const korpayVat = Math.floor(korpayFee / 10)
-
-    return sum + korpayAmount - korpayFee - korpayVat
   }, 0)
          
         
