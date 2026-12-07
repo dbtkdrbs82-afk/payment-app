@@ -13833,10 +13833,7 @@ const endDate =
           const amount = Number(row.amount || 0)
           const feeAmount = Number(row.fee_amount || 0)
         
-          const payoutAmount = Number(
-            row.settlement_amount ||
-            amount - feeAmount
-          )
+          const payoutAmount = amount - feeAmount
         
           return sum + payoutAmount
         }, 0)
@@ -13937,16 +13934,35 @@ const endDate =
     }
 
     // 코페이 입금예정금액
-    const korpayIncomingAmount =
-      Number(
-        row.settlement_amount ??
-        amount
-      )
+    const paymentMethod =
+      String(row.payment_method || '').trim().toLowerCase()
 
-    return (
-      sum +
-      korpayIncomingAmount
+    const settlementCycle =
+      settlementCycleMap.get(Number(row.merchant_id)) || "1"
+
+    const isOneDay =
+      String(settlementCycle).match(/\d+/)?.[0] === '1'
+
+    const isManual =
+      paymentMethod.includes('\uC218\uAE30') ||
+      paymentMethod === 'manual'
+
+    const korpayFeeBps = isManual
+      ? (isOneDay ? 95 : 80)
+      : (isOneDay ? 75 : 60)
+
+    const korpayAmount =
+      row.status === 'partial_cancel'
+        ? Math.max(0, amount - Number(row.cancel_amount || 0))
+        : amount
+
+    const korpayFee = Math.floor(
+      korpayAmount * korpayFeeBps / 10000
     )
+
+    const korpayVat = Math.floor(korpayFee / 10)
+
+    return sum + korpayAmount - korpayFee - korpayVat
   }, 0)
          
         
