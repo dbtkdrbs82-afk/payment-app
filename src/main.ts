@@ -6232,12 +6232,17 @@ requestAnimationFrame(() => {
             
                   '<div class="tax-download-row">' +
                   '<div class="tax-download-title">' +
-                    '수수료 세금계산서' +
+                    '수수료 세금계산서 (일반)' +
                   '</div>' +
                   '<button type="button" id="tax-excel-download-button" class="merchant-save-btn tax-download-button">' +
                     '내려받기' +
                   '</button>' +
                 '</div>' +
+                '<div class="tax-download-row">' +
+                  '<div class="tax-download-title">수수료 세금계산서 (대량)</div>' +
+                  '<button type="button" id="tax-excel-bulk-download-button" class="merchant-save-btn tax-download-button">내려받기</button>' +
+                '</div>' +
+
 
                 '<div class="tax-download-row">' +
                   '<div class="tax-download-title">' +
@@ -6422,7 +6427,7 @@ if (!taxExcelDownloadButton) {
   return
 }
 
-taxExcelDownloadButton.onclick = async () => {
+const downloadTaxInvoice = async (bulk: boolean) => {
     const cleanNumber = (value: unknown) => {
       return String(value || '')
         .replace(/-/g, '')
@@ -6582,7 +6587,7 @@ taxExcelDownloadButton.onclick = async () => {
 
     try {
       templateResponse = await fetch(
-        '/tax-template.xlsx',
+        '/tax-template.xls',
         {
           cache: 'no-store'
         }
@@ -6596,7 +6601,7 @@ taxExcelDownloadButton.onclick = async () => {
       alert(
         '세금계산서 원본 양식 파일을 찾을 수 없습니다.\n\n' +
         'public 폴더에 아래 파일이 있는지 확인해주세요.\n' +
-'tax-template.xlsx'
+'tax-template.xls'
       )
       return
     }
@@ -6613,10 +6618,10 @@ taxExcelDownloadButton.onclick = async () => {
       }
     )
 
-    const worksheet = workbook.Sheets['Sheet1']
+    const worksheet = workbook.Sheets[workbook.SheetNames[0]]
 
     if (!worksheet) {
-      alert('원본 양식에서 Sheet1을 찾을 수 없습니다.')
+      alert('일반 세금계산서 원본 시트를 찾을 수 없습니다.')
       return
     }
 
@@ -6876,55 +6881,117 @@ taxExcelDownloadButton.onclick = async () => {
       }
     }
 
-    outputRows.forEach((row, outputIndex) => {
-      const sheetRowIndex = outputIndex + 1
-
-      for (
-        let columnIndex = 0;
-        columnIndex < 59;
-        columnIndex += 1
-      ) {
-        writeCell(
-          sheetRowIndex,
-          columnIndex,
-          row[columnIndex] ?? ''
-        )
-      }
-    })
-
-    worksheet['!ref'] =
-      'A1:BG' + String(outputRows.length + 1)
-
-    if (worksheet['!rows']?.[1]) {
-      const templateRowSetting =
-        JSON.parse(JSON.stringify(worksheet['!rows'][1]))
-
-      worksheet['!rows'] = worksheet['!rows'] || []
-
-      outputRows.forEach((_, index) => {
-        worksheet['!rows']![index + 1] =
-          JSON.parse(JSON.stringify(templateRowSetting))
-      })
+    // Only the invoice output format changes. All rows and amounts above are unchanged.
+    const baseName = '수수료세금계산서_' + startDate + '_' + endDate
+    if (outputRows.some(row => row.length !== 59 || row[58] !== '01')) {
+      alert('세금계산서 항목 구조가 일치하지 않습니다.')
+      return
     }
-
-    XLSX.writeFile(
-      workbook,
-      '수수료세금계산서_' +
-        startDate +
-        '_' +
-        endDate +
-        '.xlsx',
-      {
-        cellStyles: true,
-        bookType: 'xlsx'
+    let fileCount = 0
+    try {
+      if (bulk) {
+        if (outputRows.length < 101) {
+          alert('대량 양식은 101건 이상부터 가능합니다. 일반 양식을 이용해주세요.')
+          return
+        }
+        const response = await fetch('/tax-template-bulk.xlsx', { cache: 'no-store' })
+        if (!response.ok) throw new Error('대량 원본 양식을 찾을 수 없습니다.')
+        const template = new Uint8Array(await response.arrayBuffer())
+        const bulkBook = XLSX.read(template, { type: 'array', sheetRows: 6 })
+        const bulkSheet = bulkBook.Sheets['엑셀업로드양식']
+        const bulkHeaders = ["전자세금계산서 종류\n(01:일반, 02:영세율)", "작성일자\n(8자리,\nYYYYMMDD 형식)", "공급받는자 등록번호\n(\"-\" 없이 입력)", "공급받는자 \n종사업장번호", "공급받는자 상호", "공급받는자 성명", "공급받는자 사업장주소", "공급받는자 업태", "공급받는자 종목", "공급받는자 이메일1", "공급받는자 이메일2", "공급가액\n합계", "세액\n합계", "비고", "일자1\n(2자리, 작성년월 제외)", "품목1", "규격1", "수량1", "단가1", "공급가액1", "세액1", "품목비고1", "일자2\n(2자리, 작성년월 제외)", "품목2", "규격2", "수량2", "단가2", "공급가액2", "세액2", "품목비고2", "일자3\n(2자리, 작성년월 제외)", "품목3", "규격3", "수량3", "단가3", "공급가액3", "세액3", "품목비고3", "일자4\n(2자리, 작성년월 제외)", "품목4", "규격4", "수량4", "단가4", "공급가액4", "세액4", "품목비고4", "현금", "수표", "어음", "외상미수금", "영수(01),\n청구(02)"]
+        if (!bulkSheet || bulkBook.SheetNames.length !== 4 || bulkHeaders.some((h, c) =>
+          String(bulkSheet[XLSX.utils.encode_cell({ r: 5, c })]?.v ?? '') !== h)) {
+          throw new Error('대량 원본 양식의 항목이 일치하지 않습니다.')
+        }
+        // Preserve the four original sheets, comments, styles, and 1,000 preformatted rows.
+        // Fill only existing data cells in the first worksheet XML using the installed XLSX ZIP utility.
+        const cfb = (XLSX as any).CFB
+        if (!cfb) throw new Error('엑셀 압축 형식을 처리할 수 없습니다.')
+        fileCount = Math.ceil(outputRows.length / 1000)
+        const batchSize = Math.ceil(outputRows.length / fileCount)
+        const files: { blob: Blob; name: string }[] = []
+        const ns = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
+        for (let i = 0; i < fileCount; i++) {
+          const rows = outputRows.slice(i * batchSize, (i + 1) * batchSize)
+          if (rows.length < 101 || rows.length > 1000) throw new Error('대량 양식 등록 건수 오류')
+          const zip = cfb.read(template, { type: 'array' })
+          const xmlIndex = zip.FullPaths.findIndex((p: string) => p.endsWith('/xl/worksheets/sheet1.xml'))
+          if (xmlIndex < 0) throw new Error('대량 양식의 입력 시트가 없습니다.')
+          const entry = zip.FileIndex[xmlIndex]
+          const doc = new DOMParser().parseFromString(new TextDecoder().decode(new Uint8Array(entry.content)), 'application/xml')
+          if (doc.getElementsByTagName('parsererror').length) throw new Error('대량 양식 XML 오류')
+          const sheetRows = doc.getElementsByTagNameNS(ns, 'row')
+          rows.forEach((row, index) => {
+            const originalRow = sheetRows[index + 6]
+            if (!originalRow || originalRow.getAttribute('r') !== String(index + 7)) throw new Error('대량 양식의 행 위치 오류')
+            const values = [...row.slice(0, 2), ...row.slice(10)]
+            if (values.length !== 51) throw new Error('대량 양식의 열 개수 오류')
+            const cells = originalRow.getElementsByTagNameNS(ns, 'c')
+            if (cells.length !== 51) throw new Error('대량 양식의 셀 개수 오류')
+            values.forEach((value, c) => {
+              if (value === '') return
+              const cell = cells[c]
+              if (cell.getAttribute('r') !== XLSX.utils.encode_cell({ r: index + 6, c })) throw new Error('대량 양식의 셀 위치 오류')
+              if (cell.childNodes.length) throw new Error('대량 양식에 기존 데이터가 있습니다.')
+              if (typeof value === 'number') {
+                if (!Number.isFinite(value)) throw new Error('세금계산서 금액 오류')
+                cell.setAttribute('t', 'n')
+                const v = doc.createElementNS(ns, 'v'); v.textContent = String(value); cell.appendChild(v)
+              } else {
+                cell.setAttribute('t', 'inlineStr')
+                const is = doc.createElementNS(ns, 'is')
+                const t = doc.createElementNS(ns, 't')
+                t.setAttributeNS('http://www.w3.org/XML/1998/namespace', 'xml:space', 'preserve')
+                t.textContent = String(value)
+                is.appendChild(t); cell.appendChild(is)
+              }
+            })
+          })
+          entry.content = new TextEncoder().encode(new XMLSerializer().serializeToString(doc))
+          entry.size = entry.content.length
+          const bytes = Uint8Array.from(cfb.write(zip, { type: 'array', fileType: 'zip', compression: true }) as ArrayLike<number>)
+          const verify = XLSX.read(bytes, { type: 'array' })
+          const verifySheet = verify.Sheets['엑셀업로드양식']
+          if (!verifySheet || verify.SheetNames.length !== 4) throw new Error('대량 양식 저장 검증 실패')
+          rows.forEach((row, index) => {
+            const expected = [...row.slice(0, 2), ...row.slice(10)]
+            expected.forEach((v, c) => {
+              if (v !== '' && verifySheet[XLSX.utils.encode_cell({ r: index + 6, c })]?.v !== v) throw new Error('대량 양식 데이터 검증 실패')
+            })
+          })
+          files.push({ blob: new Blob([bytes.buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), name: baseName + '_대량' + (fileCount > 1 ? '_' + (i + 1) : '') + '.xlsx' })
+        }
+        for (const file of files) {
+          const url = URL.createObjectURL(file.blob)
+          const a = document.createElement('a'); a.href = url; a.download = file.name
+          document.body.appendChild(a); a.click(); a.remove()
+          setTimeout(() => URL.revokeObjectURL(url), 60000)
+        }
+      } else {
+        fileCount = Math.ceil(outputRows.length / 50)
+        for (let i = 0; i < fileCount; i++) {
+          const rows = outputRows.slice(i * 50, (i + 1) * 50)
+          Object.keys(worksheet).forEach(key => {
+            if (!key.startsWith('!') && XLSX.utils.decode_cell(key).r >= 1) delete worksheet[key]
+          })
+          rows.forEach((row, index) => {
+            for (let c = 0; c < 59; c++) writeCell(index + 1, c, row[c] ?? '')
+          })
+          worksheet['!ref'] = 'A1:BG' + (rows.length + 1)
+          XLSX.writeFile(workbook, baseName + (fileCount > 1 ? '_' + (i + 1) + 'of' + fileCount : '') + '.xls', { bookType: 'biff8', cellStyles: true })
+        }
       }
-    )
+    } catch (error) {
+      alert('세금계산서 양식 생성 실패: ' + (error instanceof Error ? error.message : String(error)))
+      return
+    }
 
     let completeMessage =
       '수수료 세금계산서가 생성되었습니다.\n\n' +
       '생성 가맹점: ' +
       outputRows.length +
-      '곳'
+      '곳 / 파일 ' + fileCount + '개'
 
     if (excludedPaymentCount > 0) {
       completeMessage +=
@@ -6935,6 +7002,9 @@ taxExcelDownloadButton.onclick = async () => {
 
     alert(completeMessage)
 }
+taxExcelDownloadButton.onclick = () => { void downloadTaxInvoice(false) }
+const bulkTaxInvoiceButton = document.querySelector<HTMLButtonElement>('#tax-excel-bulk-download-button')
+if (bulkTaxInvoiceButton) bulkTaxInvoiceButton.onclick = () => { void downloadTaxInvoice(true) }
 const taxTextDownloadButton =
   document.querySelector<HTMLButtonElement>(
     '#tax-text-download-button'
