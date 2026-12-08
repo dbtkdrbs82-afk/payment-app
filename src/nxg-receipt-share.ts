@@ -81,14 +81,14 @@ export function mountNxgReceiptShare(modal: HTMLElement) {
     if (preparing || prepared) return
     preparing = true
     button.disabled = true
-    button.textContent = '??? ?? ?'
+    button.textContent = '이미지 준비 중'
 
     try {
       prepared = await receiptImage(modal)
-      button.textContent = '??'
+      button.textContent = '공유'
     } catch (error) {
       console.error('Receipt image preparation failed:', error)
-      button.textContent = '?? ??'
+      button.textContent = '다시 준비'
     } finally {
       preparing = false
       button.disabled = false
@@ -129,7 +129,7 @@ export function mountNxgReceiptShare(modal: HTMLElement) {
       }
 
       console.error('Receipt share failed:', error)
-      alert('??? ?? ??: ' +
+      alert('영수증 공유 실패: ' +
         (error instanceof Error ? error.name + ' - ' + error.message : String(error)))
     } finally {
       busy = false
