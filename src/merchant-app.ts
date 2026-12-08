@@ -2,7 +2,7 @@ import { App as CapacitorApp } from '@capacitor/app';
 import { nxgCheckForAppUpdate } from './nxg-app-update'
 import { mountNxgMerchantNotices } from './nxg-notice-ui'
 import './merchant-app.css'
-import { mountNxgReceiptActions } from './nxg-receipt-share'
+import { mountNxgReceiptShare } from './nxg-receipt-share'
 
 function nxgCancelUrl(url: string): string {
   return (window as any).Capacitor?.isNativePlatform?.()
@@ -5553,17 +5553,15 @@ receiptButton?.addEventListener(
 
 
             <div
-              class="merchant-mobile-receipt-actions" style="grid-template-columns:repeat(2,minmax(0,1fr))"
+              class="merchant-mobile-receipt-actions"
             >
 
               <button
                 id="merchant-mobile-receipt-share"
                 type="button"
               >
-                문자발송
+                공유
               </button>
-
-              <button id="merchant-mobile-receipt-copy" type="button">영수증 복사</button>
 
               <button
                 id="merchant-mobile-receipt-print"
@@ -5619,13 +5617,7 @@ receiptButton?.addEventListener(
 
 
     const receiptModal = document.querySelector<HTMLElement>('#merchant-mobile-receipt-modal')
-    if (receiptModal) {
-      mountNxgReceiptActions(receiptModal, {
-        paymentId: paymentForOrder?.id,
-        endpoint: nxgCancelUrl('/api/receipt-image'),
-        headers: nxgCancelHeaders
-      })
-    }
+    if (receiptModal) mountNxgReceiptShare(receiptModal)
 
   }
 )

@@ -34,4 +34,49 @@ public class NxgSmsPlugin extends Plugin {
             }
         });
     }
+
+    /** Opens the Android share sheet with a temporary receipt PNG. */
+    @PluginMethod
+    public void shareReceiptImage(PluginCall call) {
+        final String encoded = call.getString("image", "");
+        if (encoded.isEmpty() || encoded.length() > 2796204) {
+            call.reject("영수증 이미지 용량을 확인해주세요.");
+            return;
+        }
+        getActivity().runOnUiThread(() -> {
+            try {
+                byte[] bytes = android.util.Base64.decode(encoded, android.util.Base64.DEFAULT);
+                if (bytes.length < 33 || bytes.length > 2 * 1024 * 1024 ||
+                    (bytes[0] & 255) != 137 || bytes[1] != 80 || bytes[2] != 78 || bytes[3] != 71) {
+                    call.reject("PNG 영수증 이미지가 올바르지 않습니다.");
+                    return;
+                }
+                java.io.File dir = new java.io.File(getContext().getCacheDir(), "nxg-receipts");
+                if (!dir.exists() && !dir.mkdirs()) throw new java.io.IOException("cache directory");
+                java.io.File[] previous = dir.listFiles();
+                if (previous != null) {
+                    for (java.io.File old : previous) {
+                        if (old.isFile() && old.lastModified() < System.currentTimeMillis() - 86400000L) old.delete();
+                    }
+                }
+                java.io.File file = java.io.File.createTempFile("receipt-", ".png", dir);
+                try (java.io.FileOutputStream output = new java.io.FileOutputStream(file)) {
+                    output.write(bytes);
+                }
+                Uri uri = androidx.core.content.FileProvider.getUriForFile(
+                    getContext(), getContext().getPackageName() + ".fileprovider", file);
+                Intent send = new Intent(Intent.ACTION_SEND);
+                send.setType("image/png");
+                send.putExtra(Intent.EXTRA_STREAM, uri);
+                send.setClipData(android.content.ClipData.newUri(getContext().getContentResolver(), "NXG PICK", uri));
+                send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                Intent chooser = Intent.createChooser(send, "영수증 공유");
+                chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                getActivity().startActivity(chooser);
+                call.resolve();
+            } catch (Exception error) {
+                call.reject("영수증 이미지 공유창을 열지 못했습니다.", error);
+            }
+        });
+    }
 }
