@@ -72,60 +72,69 @@ function saveImage(file: File) {
 export function mountNxgReceiptShare(modal: HTMLElement) {
   const button = modal.querySelector<HTMLButtonElement>('#merchant-mobile-receipt-share')
   if (!button) return
+
   let prepared: File | undefined
   let busy = false
-  button.addEventListener('click', async () => {
-    if (busy) return
-    busy = true
+  let preparing = false
+
+  const prepare = async () => {
+    if (preparing || prepared) return
+    preparing = true
     button.disabled = true
+    button.textContent = '??? ?? ?'
+
     try {
-      if (!prepared) {
-        button.textContent = '이미지 준비 중'
-        prepared = await receiptImage(modal)
-      }
-      if (!modal.isConnected) return
-      const native = (window as any).Capacitor
-      if (native?.isNativePlatform?.()) {
-        await native.nativePromise('NxgSms', 'shareReceiptImage', { image: await base64(prepared) })
-        button.textContent = '공유'
-        return
-      }
-      const data = { files: [prepared] }
-      if (!navigator.share || !navigator.canShare?.(data)) {
-        button.textContent = '이미지 저장'
-        if (navigator.userActivation?.isActive === false) {
-          alert('이 브라우저는 이미지 공유를 지원하지 않습니다. 이미지 저장을 눌러주세요.')
-          return
-        }
-        saveImage(prepared)
-        alert('이 브라우저는 이미지 공유를 지원하지 않아 영수증 이미지를 저장합니다.')
-        return
-      }
-      // File sharing requires a user gesture. If rendering took too long, reuse the PNG on the next click.
-      if (navigator.userActivation?.isActive === false) {
-        button.textContent = '다시 공유'
-        return
-      }
-      try {
-        await navigator.share(data)
-        button.textContent = '공유'
-      } catch (error) {
-        if (error instanceof DOMException && error.name === 'AbortError') {
-          button.textContent = '공유'
-          return
-        }
-        if (error instanceof DOMException && error.name === 'NotAllowedError') {
-          button.textContent = '다시 공유'
-          return
-        }
-        throw error
-      }
+      prepared = await receiptImage(modal)
+      button.textContent = '??'
     } catch (error) {
-      button.textContent = '공유'
-      alert(error instanceof Error ? error.message : '영수증 이미지 공유에 실패했습니다.')
+      console.error('Receipt image preparation failed:', error)
+      button.textContent = '?? ??'
     } finally {
-      busy = false
+      preparing = false
       button.disabled = false
     }
+  }
+
+  button.addEventListener('click', async () => {
+    if (busy || preparing) return
+
+    if (!prepared) {
+      void prepare()
+      return
+    }
+
+    busy = true
+
+    try {
+      const native = (window as any).Capacitor
+
+      if (native?.isNativePlatform?.()) {
+        await native.nativePromise('NxgSms', 'shareReceiptImage', {
+          image: await base64(prepared)
+        })
+        return
+      }
+
+      const data = { files: [prepared] }
+
+      if (!navigator.share || !navigator.canShare?.(data)) {
+        saveImage(prepared)
+        return
+      }
+
+      await navigator.share(data)
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') {
+        return
+      }
+
+      console.error('Receipt share failed:', error)
+      alert('??? ?? ??: ' +
+        (error instanceof Error ? error.name + ' - ' + error.message : String(error)))
+    } finally {
+      busy = false
+    }
   })
+
+  void prepare()
 }
