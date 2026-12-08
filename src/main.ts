@@ -6370,7 +6370,51 @@ requestAnimationFrame(() => {
                   alert('헤더레코드가 저장되었습니다.')
                 })
 
-                const taxExcelDownloadButton =
+                // Tax exports: page size is a request size, never a total row limit.
+const loadAllTaxRows = async (
+  request: (offset: number, size: number) => PromiseLike<{
+    data: unknown[] | null; error: { message: string } | null; count: number | null
+  }>
+): Promise<{ data: any[]; error: { message: string } | null }> => {
+  const rows: any[] = []
+  const ids = new Set<string>()
+  let expected: number | null = null
+  const fail = (message: string) => ({ data: [], error: { message } })
+  while (true) {
+    const result = await request(rows.length, 500)
+    if (result.error) return fail(result.error.message)
+    if (result.count === null || !Number.isSafeInteger(result.count) || result.count < 0) {
+      return fail('Tax export: total row count unavailable.')
+    }
+    if (expected === null) expected = result.count
+    if (expected !== result.count) return fail('Tax export: row count changed. Retry.')
+    const page = (result.data || []) as any[]
+    for (const row of page) {
+      if (row.id == null || ids.has(String(row.id))) return fail('Tax export: missing or duplicate row ID. Retry.')
+      ids.add(String(row.id))
+      rows.push(row)
+    }
+    if (rows.length === expected) return { data: rows, error: null }
+    if (!page.length || rows.length > expected) {
+      return fail('Tax export: row count mismatch. DB ' + expected + ', loaded ' + rows.length + '. Retry.')
+    }
+  }
+}
+const taxEndExclusive = (endIso: string) => new Date(Date.parse(endIso) + 1).toISOString()
+const loadTaxMerchants = async (ids: number[]) => {
+  const data: any[] = []
+  for (let offset = 0; offset < ids.length; offset += 200) {
+    const result = await loadAllTaxRows((from, size) => supabase
+      .from('merchants').select('*', { count: 'exact' })
+      .in('id', ids.slice(offset, offset + 200))
+      .order('id', { ascending: true }).range(from, from + size - 1))
+    if (result.error) return { data: [], error: result.error }
+    data.push(...result.data)
+  }
+  return { data, error: null }
+}
+
+const taxExcelDownloadButton =
   document.querySelector<HTMLButtonElement>('#tax-excel-download-button')
 
 if (!taxExcelDownloadButton) {
@@ -6437,7 +6481,7 @@ taxExcelDownloadButton.onclick = async () => {
       startDate.slice(4, 6) +
       '-' +
       startDate.slice(6, 8) +
-      'T00:00:00'
+      'T00:00:00+09:00'
 
     const endIso =
       endDate.slice(0, 4) +
@@ -6445,16 +6489,15 @@ taxExcelDownloadButton.onclick = async () => {
       endDate.slice(4, 6) +
       '-' +
       endDate.slice(6, 8) +
-      'T23:59:59.999'
+      'T23:59:59.999+09:00'
 
-    const { data: payments, error: paymentError } = await supabase
+    const { data: payments, error: paymentError } = await loadAllTaxRows((from, size) => supabase
       .from('payments')
-      .select(
-        'merchant_id, merchant_name, fee_amount, status, created_at'
-      )
+      .select('id, merchant_id, merchant_name, fee_amount, status, created_at', { count: 'exact' })
       .eq('status', 'paid')
       .gte('created_at', startIso)
-      .lte('created_at', endIso)
+      .lt('created_at', taxEndExclusive(endIso))
+      .order('id', { ascending: true }).range(from, from + size - 1))
 
     if (paymentError) {
       alert('결제내역 조회 실패: ' + paymentError.message)
@@ -6480,10 +6523,7 @@ taxExcelDownloadButton.onclick = async () => {
     }
 
   
-    const { data: merchants, error: merchantError } = await supabase
-  .from('merchants')
-  .select('*')
-  .in('id', merchantIds)
+    const { data: merchants, error: merchantError } = await loadTaxMerchants(merchantIds)
 
     if (merchantError) {
       alert('가맹점 정보 조회 실패: ' + merchantError.message)
@@ -7111,7 +7151,7 @@ taxTextDownloadButton.onclick = async () => {
     periodStart.slice(4, 6) +
     '-' +
     periodStart.slice(6, 8) +
-    'T00:00:00'
+    'T00:00:00+09:00'
 
   const endIso =
     periodEnd.slice(0, 4) +
@@ -7119,52 +7159,29 @@ taxTextDownloadButton.onclick = async () => {
     periodEnd.slice(4, 6) +
     '-' +
     periodEnd.slice(6, 8) +
-    'T23:59:59.999'
+    'T23:59:59.999+09:00'
 
   const {
     data: payments,
     error: paymentError
-  } = await supabase
+  } = await loadAllTaxRows((from, size) => supabase
     .from('payments')
-    .select(
-      [
-        'merchant_id',
-        'amount',
-        'status',
-        'approved_at',
-        'created_at'
-      ].join(',')
-    )
+    .select('id, merchant_id, amount, status, approved_at, created_at', { count: 'exact' })
     .eq('status', 'paid')
     .gte('created_at', startIso)
-    .lte('created_at', endIso)
+    .lt('created_at', taxEndExclusive(endIso))
+    .order('id', { ascending: true }).range(from, from + size - 1))
 
     const {
       data: cashReceipts,
       error: cashReceiptError
-    } = await supabase
+    } = await loadAllTaxRows((from, size) => supabase
       .from('cash_receipts')
-      .select(
-        [
-          'merchant_id',
-          'amount',
-          'status',
-          'issued_at'
-        ].join(',')
-      )
-      .eq(
-        'status',
-        '발급완료'
-      )
-      
-      .gte(
-        'issued_at',
-        startIso
-      )
-      .lte(
-        'issued_at',
-        endIso
-      )
+      .select('id, merchant_id, amount, status, issued_at', { count: 'exact' })
+      .eq('status', '발급완료')
+      .gte('issued_at', startIso)
+      .lt('issued_at', taxEndExclusive(endIso))
+      .order('id', { ascending: true }).range(from, from + size - 1))
     
     
     if (cashReceiptError) {
@@ -7234,10 +7251,7 @@ taxTextDownloadButton.onclick = async () => {
   const {
     data: merchants,
     error: merchantError
-  } = await supabase
-    .from('merchants')
-    .select('*')
-    .in('id', merchantIds)
+  } = await loadTaxMerchants(merchantIds)
 
   if (merchantError) {
     alert(
