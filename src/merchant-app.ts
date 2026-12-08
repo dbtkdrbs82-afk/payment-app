@@ -2,6 +2,7 @@ import { App as CapacitorApp } from '@capacitor/app';
 import { nxgCheckForAppUpdate } from './nxg-app-update'
 import { mountNxgMerchantNotices } from './nxg-notice-ui'
 import './merchant-app.css'
+import { mountNxgReceiptActions } from './nxg-receipt-share'
 
 function nxgCancelUrl(url: string): string {
   return (window as any).Capacitor?.isNativePlatform?.()
@@ -5552,15 +5553,17 @@ receiptButton?.addEventListener(
 
 
             <div
-              class="merchant-mobile-receipt-actions"
+              class="merchant-mobile-receipt-actions" style="grid-template-columns:repeat(2,minmax(0,1fr))"
             >
 
               <button
                 id="merchant-mobile-receipt-share"
                 type="button"
               >
-                공유
+                문자발송
               </button>
+
+              <button id="merchant-mobile-receipt-copy" type="button">영수증 복사</button>
 
               <button
                 id="merchant-mobile-receipt-print"
@@ -5615,57 +5618,14 @@ receiptButton?.addEventListener(
       )
 
 
-    document
-      .querySelector(
-        '#merchant-mobile-receipt-share'
-      )
-      ?.addEventListener(
-        'click',
-        async () => {
-
-          const shareText =
-            '[NXG PICK 영수증]\n' +
-            '상점명: ' +
-            (
-              merchantSetting
-                ?.merchant_name ||
-              merchantName
-            ) +
-            '\n주문번호: ' +
-            orderNumber +
-            '번\n승인번호: ' +
-            approvalNumber +
-            '\n상품: ' +
-            orderItems +
-            '\n결제금액: ' +
-            amount.toLocaleString() +
-            '원'
-
-
-          if (navigator.share) {
-
-            await navigator.share({
-              title:
-                'NXG PICK 영수증',
-              text:
-                shareText
-            })
-
-            return
-          }
-
-
-          await navigator.clipboard
-            .writeText(
-              shareText
-            )
-
-          alert(
-            '영수증 내용이 복사되었습니다.'
-          )
-
-        }
-      )
+    const receiptModal = document.querySelector<HTMLElement>('#merchant-mobile-receipt-modal')
+    if (receiptModal) {
+      mountNxgReceiptActions(receiptModal, {
+        paymentId: paymentForOrder?.id,
+        endpoint: nxgCancelUrl('/api/receipt-image'),
+        headers: nxgCancelHeaders
+      })
+    }
 
   }
 )
