@@ -6183,7 +6183,7 @@ requestAnimationFrame(() => {
                       '<input id="tax-office-code" value="119" />' +
             
                       '<label>제출년월일</label>' +
-                      '<input id="tax-submit-date" type="date" value="2026-07-08" />' +
+                      '<input id="tax-submit-date" type="date" />' +
             
                       '<label>사업자등록번호</label>' +
                       '<input id="tax-business-number" value="2458101732" />' +
@@ -6293,7 +6293,7 @@ requestAnimationFrame(() => {
                 setTaxInputValue('#tax-year', data.payment_year)
                 setTaxInputValue('#tax-quarter', data.quarter)
                 setTaxInputValue('#tax-office-code', data.office_code)
-                setTaxInputValue('#tax-submit-date', data.submit_date)
+                
                 setTaxInputValue('#tax-business-number', data.business_number)
                 setTaxInputValue('#tax-business-name', data.business_name)
                 setTaxInputValue('#tax-business-name-en', data.business_name_en)
@@ -6314,6 +6314,7 @@ requestAnimationFrame(() => {
                 )
               }
             
+              setTaxInputValue('#tax-submit-date', new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()))
               void loadTaxHeaderSettings()
             
               document.querySelector('#tax-header-save-button')
