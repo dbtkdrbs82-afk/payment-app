@@ -5922,6 +5922,7 @@ if (!sessionStorage.getItem('admin_id')) {
         : `
           <a class="admin-tab" data-page="payout">출금관리</a>
           <a class="admin-tab" data-page="tax">세무관리</a>
+          ${adminRole === "MASTER" && adminId === "NXGMASTER16" ? '<a class="admin-tab" data-page="security">보안관리</a>' : ""}
           <a class="admin-tab" data-page="organization">조직관리</a>
         `
   }
@@ -6117,6 +6118,103 @@ requestAnimationFrame(() => {
           if (page) sessionStorage.setItem('adminPage', page)
 
             
+
+
+            if (page === 'security') {
+              if (adminRole !== 'MASTER' || adminId !== 'NXGMASTER16') return
+
+              const sub = document.querySelector('.admin-sub-menu')
+              const title = document.querySelector('.admin-title')
+              const search = document.querySelector('.admin-search-box')
+              const summary = document.querySelector('.admin-summary')
+              const top = document.querySelector('.admin-table-top')
+              const head = document.querySelector('.admin-table thead')
+              const body = document.querySelector('#paymentTableBody')
+
+              if (sub) sub.textContent = '접속기록'
+              if (title) title.textContent = '▶ 보안관리 > 접속기록'
+              if (search) search.innerHTML = ''
+              if (summary) summary.innerHTML = '<span id="nxg-security-status">최근 100건</span>'
+              if (top) top.innerHTML = '<button id="nxg-security-refresh">새로고침</button>'
+
+              if (head) head.innerHTML =
+                '<tr><th>접속시간</th><th>관리자 ID</th><th>접속 IP</th><th>구분</th><th>결과</th><th>상세내용</th><th>접속환경</th></tr>'
+
+              const status = document.querySelector('#nxg-security-status')
+              const refresh = document.querySelector<HTMLButtonElement>('#nxg-security-refresh')
+
+              const active = () =>
+                status?.isConnected &&
+                document.querySelector('.admin-tab.active')?.getAttribute('data-page') === 'security'
+
+              const loadLogs = async () => {
+                if (!body || !active()) return
+                body.innerHTML = ''
+                if (refresh) refresh.disabled = true
+                if (status) status.textContent = '조회 중...'
+
+                try {
+                  const response = await fetch('/api/admin-security-logs', {
+                    credentials: 'include',
+                    cache: 'no-store'
+                  })
+
+                  const result = await response.json()
+
+                  if (!active()) return
+
+                  if (!response.ok || !result.success) {
+                    throw new Error('Security log query failed')
+                  }
+
+                  for (const log of result.logs || []) {
+                    const tr = document.createElement('tr')
+
+                    const values = [
+                      new Date(log.occurred_at).toLocaleString('ko-KR', {
+                        timeZone: 'Asia/Seoul'
+                      }),
+                      log.login_id || '-',
+                      log.ip_address || '-',
+                      log.event_type === 'login' ? '로그인' : log.event_type,
+                      log.result === 'success' ? '성공' :
+                        log.result === 'failed' ? '실패' : '차단',
+                      log.reason === 'authenticated' ? '정상 인증' :
+                        log.reason === 'invalid_credentials' ? '인증정보 불일치' : log.reason,
+                      String(log.user_agent || '-').slice(0, 90)
+                    ]
+
+                    values.forEach((value, index) => {
+                      const td = document.createElement('td')
+                      td.textContent = String(value ?? '-')
+
+                      if (index === 4) {
+                        td.style.color = log.result === 'success' ? '#15803d' : '#dc2626'
+                        td.style.fontWeight = 'bold'
+                      }
+
+                      if (index === 6) td.title = String(log.user_agent || '')
+
+                      tr.appendChild(td)
+                    })
+
+                    body.appendChild(tr)
+                  }
+
+                  if (status) status.textContent =
+                    '최근 접속기록 ' + result.logs.length + '건'
+
+                } catch {
+                  if (active() && status) status.textContent = '보안 기록 조회 실패'
+                } finally {
+                  if (refresh) refresh.disabled = false
+                }
+              }
+
+              refresh?.addEventListener('click', loadLogs)
+              await loadLogs()
+              return
+            }
 
             if (page === 'tax') {
               const subMenu = document.querySelector('.admin-sub-menu')
