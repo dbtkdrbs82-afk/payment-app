@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { createClient } from '@supabase/supabase-js'
 import { createHmac } from 'crypto'
+import { isIP } from 'node:net'
 
 const SUPABASE_URL =
   process.env.SUPABASE_URL ||
@@ -90,6 +91,33 @@ export default async function handler(
       }
     )
 
+    const writeSecurityLog = async (
+      result: 'success' | 'failed',
+      adminId: number | null,
+      reason: string
+    ) => {
+      try {
+        const ip = String(req.headers['x-vercel-forwarded-for'] || '').trim()
+        const { error } = await supabase
+          .from('nxg_admin_security_events')
+          .insert({
+            event_type: 'login',
+            result,
+            admin_id: adminId,
+            login_id: loginId.slice(0, 100),
+            ip_address: isIP(ip) ? ip : null,
+            user_agent: String(req.headers['user-agent'] || '').slice(0, 500),
+            request_path: '/api/admin-login',
+            reason
+          })
+          .abortSignal(AbortSignal.timeout(1500))
+
+        if (error) console.error('NXG security log insert failed')
+      } catch {
+        console.error('NXG security log unavailable')
+      }
+    }
+
     const { data: adminUser, error } =
       await supabase
         .from('admin_users')
@@ -121,11 +149,14 @@ export default async function handler(
       !adminUser ||
       String(adminUser.password || '') !== password
     ) {
+      await writeSecurityLog('failed', null, 'invalid_credentials')
       return res.status(401).json({
         success: false,
         message: '아이디 또는 비밀번호가 올바르지 않습니다.',
       })
     }
+
+    await writeSecurityLog('success', Number(adminUser.id), 'authenticated')
 
     const token = makeAdminSessionToken({
       id: Number(adminUser.id),
