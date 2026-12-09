@@ -314,3 +314,12 @@
 ):hover {
   background: rgba(0, 0, 0, 0.18) !important;
 }
+
+/* NXG_SECURITY_TIME_WIDTH */
+.admin-wrap:has(.admin-tab[data-page="security"].active) .admin-table th:nth-child(1),
+.admin-wrap:has(.admin-tab[data-page="security"].active) .admin-table td:nth-child(1) {
+  width: 190px !important;
+  min-width: 190px !important;
+  white-space: nowrap !important;
+  text-overflow: clip !important;
+}
