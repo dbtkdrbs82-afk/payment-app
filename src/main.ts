@@ -1999,7 +1999,7 @@ app.innerHTML = `
 } else if (path === '/payment-link-create') {
   const { data: merchantData, error: merchantError } = await supabase
     .from('merchants')
-    .select('*')
+    .select('id,merchant_id,merchant_name')
     .order('id', { ascending: true })
 
   if (merchantError) {
@@ -2218,7 +2218,7 @@ setTimeout(() => {
 
   const { data: merchantData, error: merchantError } = await supabase
     .from('merchants')
-    .select('*')
+    .select('id,merchant_name,pg_company,korpay_pg_mid,korpay_pg_mkey')
     .eq('id', Number(merchantId))
     .single()
 
@@ -3345,7 +3345,7 @@ memo: (document.getElementById('apply-memo') as HTMLTextAreaElement)?.value || '
       const { data, error } = await supabase
         .from('merchants')
         .insert([insertData])
-        .select()
+        .select('id')
       
       console.log('등록 결과 data:', data)
       console.log('등록 error:', error)
@@ -3669,7 +3669,7 @@ document.querySelector<HTMLButtonElement>('#download-qr-button')!
 
         const { data: merchantData, error: merchantError } = await supabase
   .from('merchants')
-  .select('*')
+  .select('id')
   .order('created_at', { ascending: false })
 
       const list = document.querySelector<HTMLDivElement>('#payment-list')!
@@ -6509,7 +6509,7 @@ const loadTaxMerchants = async (ids: number[]) => {
   const data: any[] = []
   for (let offset = 0; offset < ids.length; offset += 200) {
     const result = await loadAllTaxRows((from, size) => supabase
-      .from('merchants').select('*', { count: 'exact' })
+      .from('merchants').select('id,merchant_name,owner_name,business_number,resident_number,address,address_detail,business_type,business_category,email,merchant_login_id,cpid', { count: 'exact' })
       .in('id', ids.slice(offset, offset + 200))
       .order('id', { ascending: true }).range(from, from + size - 1))
     if (result.error) return { data: [], error: result.error }
@@ -17570,7 +17570,7 @@ document.querySelectorAll('.product-delete-button')
 
           const { data: applyList, error } = await supabase
             .from('merchants')
-            .select('*')
+            .select('id,created_at,merchant_name,manager_admin_name,manager_phone,business_number,status')
             .eq('status', '신청')
             .order('created_at', { ascending: false })
         
@@ -17632,7 +17632,7 @@ document.querySelectorAll('.product-delete-button')
   (merchant.manager_phone || '-') +
   '</span>' +
 '</td>' +
-              '<td>' + (merchant.ceo_name || '-') + '</td>' +
+              '<td>' + ((merchant as any).ceo_name || '-') + '</td>' +
               '<td>' + (merchant.business_number || '-') + '</td>' +
               '<td>' + merchant.status + '</td>' +
               '<td>' +
@@ -35984,7 +35984,7 @@ document
         } =
           await supabase
             .from('merchants')
-            .select('*')
+            .select('merchant_name,owner_name,business_number,phone,address,address_detail')
             .eq(
               'id',
               Number(payment.merchant_id)
