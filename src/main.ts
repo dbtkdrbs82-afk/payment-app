@@ -11602,6 +11602,20 @@ const getKorpayManualMidValue = (
   (merchant.business_number || '') + '"' +
   ((adminRole === 'AGENCY' || adminRole === 'MANAGER') ? ' readonly' : '') +
 ' />' +
+    '<label>주민번호</label>' +
+'<input id="resident-number" value="' +
+  (
+    adminRole === 'AGENCY' || adminRole === 'MANAGER'
+      ? String(merchant.resident_number || '')
+          .replace(/^(\d{6}-?\d)(\d*)$/, '$1******')
+      : (merchant.resident_number || '')
+  ) +
+'" placeholder="000000-0000000"' +
+  ((adminRole === 'AGENCY' || adminRole === 'MANAGER') ? ' readonly' : '') +
+' />' +
+'<label>법인번호</label><input id="corporate-number" value="' + (merchant.corporate_number || '') + '"' +
+  ((adminRole === 'AGENCY' || adminRole === 'MANAGER') ? ' readonly' : '') +
+' />' +
                 '<label>운영상태</label>' +
 '<select id="merchant_status"' +
   ((adminRole === 'AGENCY' || adminRole === 'MANAGER') ? ' disabled' : '') +
@@ -11650,17 +11664,8 @@ const getKorpayManualMidValue = (
   ((adminRole === 'AGENCY' || adminRole === 'MANAGER') ? ' readonly' : '') +
 ' />' +
 
-    '<label>주민번호</label>' +
-'<input id="resident-number" value="' +
-  (
-    adminRole === 'AGENCY' || adminRole === 'MANAGER'
-      ? String(merchant.resident_number || '')
-          .replace(/^(\d{6}-?\d)(\d*)$/, '$1******')
-      : (merchant.resident_number || '')
-  ) +
-'" placeholder="000000-0000000"' +
-  ((adminRole === 'AGENCY' || adminRole === 'MANAGER') ? ' readonly' : '') +
-' />' +
+    '<span aria-hidden="true"></span>' +
+    '<span aria-hidden="true"></span>' +
 
     '<label>연락처</label>' +
     '<input id="phone" value="' + (merchant.phone || '') + '" />' +
@@ -11672,9 +11677,15 @@ const getKorpayManualMidValue = (
 
    '<label>이메일</label><input id="email" value="' + (merchant.email || '') + '" />' +
 
-'<label>법인번호</label><input id="corporate-number" value="' + (merchant.corporate_number || '') + '"' +
-  ((adminRole === 'AGENCY' || adminRole === 'MANAGER') ? ' readonly' : '') +
-' />' +
+'<label>정산주기</label>' +
+'<select id="settlement_cycle"' +
+  ((adminRole === 'AGENCY' || adminRole === 'MANAGER') ? ' disabled' : '') +
+'>' +
+  '<option value="1일" ' + (merchant.settlement_cycle === '1일' ? 'selected' : '') + '>1일</option>' +
+  '<option value="3일" ' + (merchant.settlement_cycle === '3일' ? 'selected' : '') + '>3일</option>' +
+  '<option value="4일" ' + ((merchant.settlement_cycle || '4일') === '4일' ? 'selected' : '') + '>4일</option>' +
+  '<option value="7일" ' + (merchant.settlement_cycle === '7일' ? 'selected' : '') + '>7일</option>' +
+'</select>' +
 
     '<label>과세구분</label>' +
 '<select id="tax-type"' +
@@ -11821,15 +11832,6 @@ const getKorpayManualMidValue = (
 '<label>예금주</label><input id="account_holder" value="' + (merchant.account_holder || '') + '"' +
   (adminId === 'NXGMASTER16' ? '' : ' readonly') +
 ' />' +
-'<label>정산주기</label>' +
-'<select id="settlement_cycle"' +
-  ((adminRole === 'AGENCY' || adminRole === 'MANAGER') ? ' disabled' : '') +
-'>' +
-  '<option value="1일" ' + (merchant.settlement_cycle === '1일' ? 'selected' : '') + '>1일</option>' +
-  '<option value="3일" ' + (merchant.settlement_cycle === '3일' ? 'selected' : '') + '>3일</option>' +
-  '<option value="4일" ' + ((merchant.settlement_cycle || '4일') === '4일' ? 'selected' : '') + '>4일</option>' +
-  '<option value="7일" ' + (merchant.settlement_cycle === '7일' ? 'selected' : '') + '>7일</option>' +
-'</select>' +
   '</div>' +
 '</div>' +
 
