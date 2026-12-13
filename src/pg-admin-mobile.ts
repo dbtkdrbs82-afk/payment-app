@@ -33,7 +33,7 @@ export async function renderPgAdminMobile(
       value: unknown
     ): MobileAdminPage => {
       if (value === 'payment') return 'payment'
-      if (value === 'organization' && adminRole !== 'MANAGER') {
+      if (value === 'organization') {
         return 'organization'
       }
       return 'merchant'
@@ -978,12 +978,7 @@ const escapeHtml = (
   
   
           <nav
-            class="nxg-mobile-admin-tabs ${
-              adminRole ===
-              'MANAGER'
-                ? 'manager'
-                : ''
-            }"
+            class="nxg-mobile-admin-tabs"
           >
   
             <button
@@ -1007,11 +1002,7 @@ const escapeHtml = (
               결제관리
             </button>
   
-            ${
-              adminRole ===
-              'MANAGER'
-                ? ''
-                : `
+
                   <button
                     type="button"
                     class="
@@ -1021,8 +1012,7 @@ const escapeHtml = (
                   >
                     조직관리
                   </button>
-                `
-            }
+
   
           </nav>
   
@@ -2986,6 +2976,114 @@ const escapeHtml = (
           }
     
     
+
+        if (adminRole === 'MANAGER') {
+          if (!mobileAdminBackActive() ||
+              history.state?.page !== 'organization') return
+
+          const own = visibleAdmins.find(
+            (user: any) =>
+              user.role === 'MANAGER' &&
+              Number(user.id) === currentAdminDbId
+          )
+
+          if (!own) {
+            content.textContent =
+              '\uB2F4\uB2F9\uC790 \uC815\uBCF4\uB97C \uD655\uC778\uD560 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4.'
+            return
+          }
+
+          const ownMerchants = visibleMerchants.filter(
+            (merchant: any) =>
+              Number(merchant.manager_admin_id) === currentAdminDbId
+          )
+
+          const ownIds = new Set(
+            ownMerchants.map(
+              (merchant: any) => Number(merchant.id)
+            )
+          )
+
+          const month = new Date(
+            Date.now() + 9 * 60 * 60 * 1000
+          ).toISOString().slice(0, 7)
+
+          const salesMap = new Map<number, number>()
+
+          for (const payment of orgPayments) {
+            const id = Number(payment.merchant_id)
+
+            if (!ownIds.has(id)) continue
+            if (payment.status !== 'paid') continue
+
+            const time = new Date(payment.created_at).getTime()
+
+            if (!Number.isFinite(time)) continue
+
+            const paymentMonth = new Date(
+              time + 9 * 60 * 60 * 1000
+            ).toISOString().slice(0, 7)
+
+            if (paymentMonth !== month) continue
+
+            salesMap.set(
+              id,
+              (salesMap.get(id) || 0) +
+              Number(payment.amount || 0)
+            )
+          }
+
+          let totalSales = 0
+          let commissionAmount = 0
+
+          for (const merchant of ownMerchants) {
+            const sales = salesMap.get(
+              Number(merchant.id)
+            ) || 0
+
+            const rate = getOrgCommissionRate(
+              own,
+              String(merchant.settlement_cycle || '4\uC77C')
+            )
+
+            totalSales += sales
+            commissionAmount += Math.floor(sales * rate / 100)
+          }
+
+          const money = (value: number) =>
+            value.toLocaleString() + '\uC6D0'
+
+          const card = (label: string, value: string) =>
+            '<div class="nxg-mobile-summary-card">' +
+            '<span>' + label + '</span>' +
+            '<strong>' + value + '</strong></div>'
+
+          content.innerHTML =
+            '<div class="nxg-mobile-title">' +
+            '<h2>\uBCF8\uC778 \uC2E4\uC801</h2>' +
+            '<p>' + escapeHtml(own.admin_name || adminId) +
+            ' / ' + month + '</p></div>' +
+            '<div class="nxg-mobile-summary">' +
+            card('\uB2F4\uB2F9 \uAC00\uB9F9\uC810',
+              ownMerchants.length + '\uACF3') +
+            card('\uB2F9\uC6D4 \uCD1D\uB9E4\uCD9C',
+              money(totalSales)) +
+            '</div>' +
+            card('\uB2F9\uC6D4 \uC608\uC0C1 \uC218\uC218\uB8CC',
+              money(commissionAmount)) +
+            '<div class="nxg-mobile-org-card" style="margin-top:14px">' +
+            '<strong>\uBCF8\uC778 \uC218\uC218\uB8CC\uC728</strong>' +
+            [1, 3, 4, 7].map(day =>
+              '<div style="padding:8px 0;font-size:15px">' +
+              day + '\uC77C : ' +
+              getOrgCommissionRate(own, day + '\uC77C') +
+              '%</div>'
+            ).join('') +
+            '</div>'
+
+          return
+        }
+
         content.innerHTML =
           `
             <div
@@ -3730,9 +3828,7 @@ const escapeHtml = (
   
         if (
           page ===
-          'organization' &&
-          adminRole !==
-          'MANAGER'
+          'organization'
         ) {
   
           await renderOrganizationPage()
