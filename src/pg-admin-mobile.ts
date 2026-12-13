@@ -2571,43 +2571,44 @@ const escapeHtml = (
           getVisibleMerchants()
     
     
-        const {
-          data: orgPaymentData,
-          error: orgPaymentError
-        } =
-          await supabase
-            .from(
-              'payments'
-            )
-            .select(`
-              id,
-              merchant_id,
-              amount,
-              status,
-              approved_at,
-              created_at
-            `)
-            .eq(
-              'status',
-              'paid'
-            )
-    
-    
-        if (orgPaymentError) {
-    
-          alert(
-            '조직 매출정보를 불러오지 못했습니다.\n' +
-            orgPaymentError.message
+
+        let orgPayments: any[] = []
+
+        try {
+          const response = await fetch(
+            '/api/admin-organization-data',
+            {
+              method: 'GET',
+              credentials: 'include',
+              cache: 'no-store'
+            }
           )
-    
+
+          const result = await response.json()
+
+          if (!response.ok || !result?.success) {
+            throw new Error(
+              result?.message || 'Organization lookup failed.'
+            )
+          }
+
+          const allowedIds = new Set(
+            visibleMerchants.map(
+              (merchant: any) => Number(merchant.id)
+            )
+          )
+
+          orgPayments = (result.payments || []).filter(
+            (payment: any) =>
+              allowedIds.has(Number(payment.merchant_id))
+          )
+
+        } catch (error) {
+          console.error(error)
+          alert('\uC870\uC9C1 \uB9E4\uCD9C\uC815\uBCF4\uB97C \uBD88\uB7EC\uC624\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4.')
           return
         }
-    
-    
-        const orgPayments =
-          orgPaymentData || []
-    
-    
+
         const getOrgCommissionRate =
           (
             adminUser: any,
