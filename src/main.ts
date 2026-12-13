@@ -21172,7 +21172,10 @@ const getPaymentMerchantOrganization = (
 const savedAdminRole =
   sessionStorage.getItem('admin_role') || ''
 
-  if (savedAdminRole !== 'MASTER') {
+let pendingRequestMerchantIds: number[] | null =
+  []
+
+  {
     try {
       const response = await fetch(
     '/api/admin-me',
@@ -21203,6 +21206,16 @@ const savedAdminRole =
   const currentAdminRole =
     String(result.admin.role || '')
 
+  if (currentAdminRole !== savedAdminRole ||
+      !['MASTER', 'BRANCH', 'AGENCY', 'MANAGER'].includes(currentAdminRole)) {
+    alert('Please log in again.')
+    return
+  }
+
+  if (currentAdminRole === 'MASTER') {
+    pendingRequestMerchantIds = null
+  }
+
   if (currentAdminRole === 'MANAGER') {
     const {
       data: managerMerchants,
@@ -21227,6 +21240,8 @@ const savedAdminRole =
         (merchant) =>
           Number(merchant.id)
       )
+
+    pendingRequestMerchantIds = managerMerchantIds
 
     payments = payments.filter(
       (payment) =>
@@ -21281,6 +21296,8 @@ const savedAdminRole =
         (merchant) =>
           Number(merchant.id)
       )
+
+    pendingRequestMerchantIds = organizationMerchantIds
 
     payments = payments.filter(
       (payment) =>
@@ -21444,94 +21461,107 @@ if (dateType === 'created_at') {
   }
 }
 
-const currentPaymentIds = payments
-  .map((payment) => Number(payment.id))
-  .filter((id) => Number.isFinite(id))
 
-const paymentCancelRequests: any[] = []
-let paymentCancelRequestError: { message: string } | null = null
+const paymentCancelRequestMap = new Map<number, any>()
+const pendingRequestPayments: any[] = []
 
-const cancelRequestLoadStart = performance.now()
-const cancelBatchSize = 150
-const cancelParallelCount = 4
+const pendingScope = pendingRequestMerchantIds === null
+  ? null
+  : new Set<number>(pendingRequestMerchantIds)
 
-for (
-  let offset = 0;
-  offset < currentPaymentIds.length;
-  offset += cancelBatchSize * cancelParallelCount
-) {
-  const batchResults = await Promise.all(
-    Array.from({ length: cancelParallelCount }, (_, index) => {
-      const batchIds = currentPaymentIds.slice(
-        offset + index * cancelBatchSize,
-        offset + (index + 1) * cancelBatchSize
-      )
+const pendingScopes: (number[] | null)[] = []
 
-      if (batchIds.length === 0) {
-        return Promise.resolve({
-          data: [] as any[],
-          error: null
-        })
-      }
+if (pendingScope === null) {
+  pendingScopes.push(null)
+} else {
+  const ids = Array.from(pendingScope)
 
-      return supabase
-        .from('cancel_requests')
-        .select('id, payment_id, status, reason')
-        .eq('status', '요청중')
-        .in('payment_id', batchIds)
-    })
-  )
+  for (let i = 0; i < ids.length; i += 150) {
+    pendingScopes.push(ids.slice(i, i + 150))
+  }
+}
 
-  for (const result of batchResults) {
-    if (result.error) {
-      paymentCancelRequestError = result.error
-      break
+for (const scope of pendingScopes) {
+  let lastRequestId: number | null = null
+
+  while (true) {
+    let query = supabase
+      .from('cancel_requests')
+      .select('id,payment_id,merchant_id,status,reason')
+      .eq('status', '\uC694\uCCAD\uC911')
+      .order('id', { ascending: true })
+      .limit(500)
+
+    if (scope !== null) {
+      query = query.in('merchant_id', scope)
     }
 
-    paymentCancelRequests.push(...(result.data || []))
-  }
+    if (lastRequestId !== null) {
+      query = query.gt('id', lastRequestId)
+    }
 
-  if (paymentCancelRequestError) {
-    break
+    const { data, error } = await query
+
+    if (error) {
+      alert('\uCDE8\uC18C\uC694\uCCAD \uC870\uD68C \uC2E4\uD328: ' + error.message)
+      return
+    }
+
+    const rows = data || []
+
+    for (const request of rows) {
+      const id = Number(request.payment_id)
+
+      if (Number.isSafeInteger(id) && id > 0) {
+        paymentCancelRequestMap.set(id, request)
+      }
+    }
+
+    if (rows.length < 500) break
+
+    lastRequestId = Number(rows[rows.length - 1].id)
   }
 }
 
-console.log(
-  '[결제관리] cancel_requests:',
-  Math.round(performance.now() - cancelRequestLoadStart) + 'ms',
-  paymentCancelRequests.length + '건'
-)
-if (paymentCancelRequestError) {
-  alert(
-    '취소요청 조회 실패: ' +
-    paymentCancelRequestError.message
-  )
-  return
-}
+if (
+  sessionStorage.getItem('payment_cancel_request_filter')
+    === '\uC694\uCCAD\uC911'
+) {
+  const ids = Array.from(paymentCancelRequestMap.keys())
 
-const visiblePaymentIds =
-  new Set(
-    payments.map((payment) =>
-      Number(payment.id)
-    )
-  )
+  for (let i = 0; i < ids.length; i += 150) {
+    const { data, error } = await supabase
+      .from('payments')
+      .select('*')
+      .in('id', ids.slice(i, i + 150))
 
-const paymentCancelRequestMap =
-  new Map<number, any>()
+    if (error) {
+      alert(error.message)
+      return
+    }
 
-;(paymentCancelRequests || []).forEach((request: any) => {
-  const paymentId =
-    Number(request.payment_id)
+    for (const payment of data || []) {
+      const request = paymentCancelRequestMap.get(
+        Number(payment.id)
+      )
 
-  if (!visiblePaymentIds.has(paymentId)) {
-    return
+      if (!request) continue
+
+      if (
+        pendingScope !== null &&
+        !pendingScope.has(Number(payment.merchant_id))
+      ) continue
+
+      pendingRequestPayments.push(payment)
+    }
   }
 
-  paymentCancelRequestMap.set(
-    paymentId,
-    request
+  pendingRequestPayments.sort((a, b) =>
+    new Date(b.created_at).getTime() -
+    new Date(a.created_at).getTime() ||
+    Number(b.id) - Number(a.id)
   )
-})
+}
 
 if (summaryBox) {
   const selectedDateType =
@@ -21657,9 +21687,7 @@ const cancelRequestFilter =
 
 const filteredVisiblePayments =
   cancelRequestFilter === '요청중'
-    ? payments.filter((payment) =>
-        paymentCancelRequestMap.has(Number(payment.id))
-      )
+    ? pendingRequestPayments
     : payments
 
     document
