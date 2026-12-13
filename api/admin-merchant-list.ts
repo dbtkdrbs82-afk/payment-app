@@ -274,7 +274,14 @@ import type {
             daou_manual_mid,
             terminal_mid,
             korpay_terminal_mid,
-            daou_terminal_mid
+            daou_terminal_mid,
+            branch_admin_id,
+            branch_admin_name,
+            agency_admin_id,
+            agency_admin_name,
+            agency_name,
+            manager_admin_id,
+            manager_admin_name
           `)
           .order(
             'id',

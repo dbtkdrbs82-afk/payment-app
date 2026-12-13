@@ -10609,6 +10609,9 @@ if (searchBox) {
 
       '<select id="merchant-search-type">' +
   '<option value="all">전체검색</option>' +
+  '<option value="branch">\uC9C0\uC0AC</option>' +
+  '<option value="agency">\uB300\uB9AC\uC810</option>' +
+  '<option value="manager">\uB2F4\uB2F9\uC790</option>' +
   '<option value="name">가맹점명 / 대표자명</option>' +
   '<option value="business_number">사업자번호</option>' +
   '<option value="resident_number">주민번호</option>' +
@@ -10824,7 +10827,95 @@ if (endDate) {
   )
 }
 
-if (keyword) {
+
+if (
+  keyword &&
+  ['branch', 'agency', 'manager'].includes(searchType)
+) {
+  const response = await fetch('/api/admin-user-list', {
+    method: 'GET',
+    credentials: 'include',
+    cache: 'no-store'
+  })
+
+  const result = await response.json()
+
+  if (!response.ok || !result?.success) {
+    alert(result?.message || 'Organization lookup failed.')
+    return
+  }
+
+  const users = new Map<number, any>(
+    (result.users || []).map(
+      (user: any) => [Number(user.id), user]
+    )
+  )
+
+  const normalize = (value: unknown) =>
+    String(value || '')
+      .toLowerCase()
+      .replace(/[\s-]/g, '')
+
+  const roleMap: Record<string, string> = {
+    branch: 'BRANCH',
+    agency: 'AGENCY',
+    manager: 'MANAGER'
+  }
+
+  const role = roleMap[searchType]
+  const term = normalize(keyword)
+
+  const matchingIds = new Set<number>()
+
+  for (const user of users.values()) {
+    if (user.role !== role) continue
+
+    if (
+      [user.company_name, user.admin_name, user.login_id]
+        .some(value => normalize(value).includes(term))
+    ) {
+      matchingIds.add(Number(user.id))
+    }
+  }
+
+  merchants = merchants.filter((merchant: any) => {
+    const directId = Number(
+      merchant[searchType + '_admin_id'] || 0
+    )
+
+    if (directId > 0 && users.has(directId)) {
+      return matchingIds.has(directId)
+    }
+
+    const ids = searchType === 'branch'
+      ? [merchant.agency_admin_id, merchant.manager_admin_id]
+      : searchType === 'agency'
+        ? [merchant.manager_admin_id]
+        : []
+
+    for (const id of ids) {
+      let current = users.get(Number(id))
+      const visited = new Set<number>()
+
+      while (current) {
+        const currentId = Number(current.id)
+
+        if (visited.has(currentId)) break
+        visited.add(currentId)
+
+        if (matchingIds.has(currentId)) return true
+
+        current = users.get(Number(current.parent_admin_id))
+      }
+    }
+
+    const savedName = merchant[searchType + '_admin_name']
+
+    return [savedName, searchType === 'agency'
+      ? merchant.agency_name : '']
+      .some(value => normalize(value).includes(term))
+  })
+} else if (keyword) {
   merchants = merchants.filter((merchant) => {
     const targetMap: Record<string, string> = {
       name:
