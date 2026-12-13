@@ -252,7 +252,7 @@ import type {
       let merchantQuery =
         supabase
           .from('merchants')
-          .select(`
+          .select(req.query.view === 'mobile' ? 'id,merchant_name,owner_name,phone,business_number,merchant_type,pg_company,fee_rate,settlement_cycle,status,branch_admin_id,agency_admin_id,manager_admin_id,branch_admin_name,agency_admin_name,manager_admin_name,agency_name,merchant_login_id' : `
             id,
             merchant_name,
             owner_name,

@@ -300,35 +300,37 @@ const escapeHtml = (
       )
   
   
-    const {
-      data: allMerchants,
-      error: merchantError
-    } =
-      await supabase
-        .from(
-          'merchants'
-        )
-        .select('*')
-        .order(
-          'id',
-          {
-            ascending:
-              false
-          }
-        )
-  
-  
-    if (merchantError) {
-  
-      alert(
-        '가맹점 정보를 불러오지 못했습니다.\n' +
-        merchantError.message
+
+    let allMerchants: any[] = []
+
+    try {
+      const response = await fetch(
+        '/api/admin-merchant-list?view=mobile',
+        {
+          method: 'GET',
+          credentials: 'include',
+          cache: 'no-store'
+        }
       )
-  
+
+      const result = await response.json()
+
+      if (!response.ok || !result?.success) {
+        throw new Error(result?.message || 'Merchant lookup failed.')
+      }
+
+      allMerchants = (result.merchants || []).sort(
+        (a: any, b: any) => Number(b.id) - Number(a.id)
+      )
+
+    } catch (error) {
+      console.error(error)
+      alert(error instanceof Error
+        ? error.message
+        : 'Merchant lookup failed.')
       return
     }
-  
-  
+
     const getVisibleMerchants = () => {
   
       let merchants =
