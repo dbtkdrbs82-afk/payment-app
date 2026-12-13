@@ -3079,6 +3079,38 @@ const escapeHtml = (
               getOrgCommissionRate(own, day + '\uC77C') +
               '%</div>'
             ).join('') +
+            '</div>' +
+            '<div class="nxg-mobile-org-card" style="margin-top:14px">' +
+            '<strong>\uB2F4\uB2F9 \uAC00\uB9F9\uC810 (' +
+            ownMerchants.length + '\uACF3)</strong>' +
+            (ownMerchants.length
+              ? ownMerchants.map((merchant: any, index: number) => {
+                  const sales = salesMap.get(Number(merchant.id)) || 0
+
+                  return '<div style="display:flex;align-items:center;' +
+                    'justify-content:space-between;gap:10px;' +
+                    'padding:12px 0;border-bottom:1px solid #e5e7eb">' +
+                    '<div style="flex:1;min-width:0;margin:0">' +
+                    '<strong style="font-size:13px">' +
+                    (index + 1) + '. ' +
+                    escapeHtml(merchant.merchant_name || '-') +
+                    '</strong>' +
+                    '<div>' +
+                    escapeHtml(merchant.merchant_login_id || '-') +
+                    '</div></div>' +
+                    '<span style="text-align:right;white-space:nowrap;' +
+                    'font-weight:700;color:' +
+                    (sales > 0 ? '#174981' : '#9ca3af') + '">' +
+                    '<small style="display:block;font-weight:400">' +
+                    '\uB2F9\uC6D4\uB9E4\uCD9C</small>' +
+                    money(sales) +
+                    '</span></div>'
+                }).join('')
+              : '<div>\uB2F4\uB2F9 \uAC00\uB9F9\uC810\uC774 \uC5C6\uC2B5\uB2C8\uB2E4.</div>') +
+            '<div style="display:flex;justify-content:space-between;' +
+            'padding-top:14px;color:#174981;font-weight:800">' +
+            '<span>\uB2F9\uC6D4 \uCD1D\uB9E4\uCD9C</span>' +
+            '<span>' + money(totalSales) + '</span></div>' +
             '</div>'
 
           return
