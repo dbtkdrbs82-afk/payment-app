@@ -86,8 +86,8 @@
   if (isSms || isSmsSuccess) {
     document.documentElement.classList.add('nxg-winter-sms');
   }
-  const today = new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
-  if (today >= '2026-12-14' && today <= '2026-12-25') {
+  const today = new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(5, 10);
+  if (today >= '12-01' && today <= '12-25') {
     document.documentElement.classList.add('nxg-winter');
   }
 })();
@@ -210,12 +210,35 @@ html.nxg-winter.nxg-winter-sms .page {
   const isSms = path === '/pay' && params.has('t');
   const isSmsSuccess = path === '/success' && params.get('source') === 'sms';
   if (!isKiosk && !isKioskSuccess && !isSms && !isSmsSuccess) return;
-  const day = new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(5, 10);
+  const now = new Date(); const day = new Date(now.getTime() + 9 * 60 * 60 * 1000).toISOString().slice(5, 10);
   let season = '';
   if (day >= '12-26' || day <= '01-05') season = 'newyear';
   else if (day >= '01-06' && day < '03-01') season = 'winter';
   else if (day >= '03-01' && day < '06-01') season = 'spring';
   else if (day >= '06-01' && day < '09-01') season = 'summer';
+  else if (day >= '09-01' && day < '12-01') season = 'autumn';
+  if (day >= '12-01' && day <= '12-25') return;
+
+  // Korean lunar calendar; ordinary three-day holiday window, KST.
+  const kst = new Date(now.getTime() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  if (kst >= '2027-02-06' && kst <= '2027-02-09') season = 'seollal';
+  else if (kst >= '2027-09-14' && kst <= '2027-09-16') season = 'chuseok';
+  else if (!kst.startsWith('2027-') && (day < '03-01' || (day >= '09-01' && day < '11-01'))) {
+    try {
+      const lunar = new Intl.DateTimeFormat('en-US-u-ca-dangi', {
+        timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric'
+      });
+      if (lunar.resolvedOptions().calendar === 'dangi') {
+        for (const offset of [-1, 0, 1]) {
+          const parts = lunar.formatToParts(new Date(now.getTime() + offset * 86400000));
+          const month = parts.find(p => p.type === 'month')?.value;
+          const date = parts.find(p => p.type === 'day')?.value;
+          if (month === '1' && date === '1') { season = 'seollal'; break; }
+          if (month === '8' && date === '15') { season = 'chuseok'; break; }
+        }
+      }
+    } catch (_) { /* Keep ordinary season if lunar calendar is unavailable. */ }
+  }
   if (!season) return;
   const root = document.documentElement;
   root.classList.add('nxg-season');
@@ -388,6 +411,57 @@ html.nxg-season[data-nxg-season="winter"].nxg-season-sms .page::after {
   }
 }
 
+/* V4: independent autumn and Korean holiday visuals. */
+html.nxg-season[data-nxg-season="autumn"] {
+  --nxgs-image: url('/nxg-season-autumn.webp');
+  --nxgs-title: 'Hello, Autumn';
+  --nxgs-tint: 250, 237, 218;
+  --nxgs-ink: #fff5d6;
+  --nxgs-glow: #65230a;
+  --nxgs-bg: #713918;
+  --nxgs-fx: url('/nxg-season-leaves.svg');
+  --nxgs-motion: none;
+}
+html.nxg-season[data-nxg-season="seollal"] {
+  --nxgs-image: url('/nxg-season-seollal.webp');
+  --nxgs-title: '새해 복 많이 받으세요';
+  --nxgs-tint: 248, 240, 237;
+  --nxgs-ink: #fff2c4;
+  --nxgs-glow: #772c15;
+  --nxgs-bg: #614659;
+  --nxgs-fx: url('/nxg-season-seollal-fx.svg');
+  --nxgs-motion: none;
+}
+html.nxg-season[data-nxg-season="chuseok"] {
+  --nxgs-image: url('/nxg-season-chuseok.webp');
+  --nxgs-title: '풍성한 한가위 되세요';
+  --nxgs-tint: 247, 237, 218;
+  --nxgs-ink: #fff1c2;
+  --nxgs-glow: #543414;
+  --nxgs-bg: #182b42;
+  --nxgs-fx: url('/nxg-season-chuseok-fx.svg');
+  --nxgs-motion: none;
+}
+html.nxg-season:is([data-nxg-season="autumn"],[data-nxg-season="seollal"],[data-nxg-season="chuseok"]) body:not(.hotel-mode) .kiosk-page::after,
+html.nxg-season:is([data-nxg-season="autumn"],[data-nxg-season="seollal"],[data-nxg-season="chuseok"]) .nxg-pick-compact:not(.hotel-success-page)::after,
+html.nxg-season.nxg-season-sms:is([data-nxg-season="autumn"],[data-nxg-season="seollal"],[data-nxg-season="chuseok"]) .page::after {
+  background-size: contain;
+  background-position: center;
+  background-repeat: no-repeat;
+  opacity: .75;
+}
+html.nxg-season:is([data-nxg-season="seollal"],[data-nxg-season="chuseok"]) body:not(.hotel-mode) .kiosk-page::before,
+html.nxg-season:is([data-nxg-season="seollal"],[data-nxg-season="chuseok"]) .nxg-pick-compact:not(.hotel-success-page)::before,
+html.nxg-season.nxg-season-sms:is([data-nxg-season="seollal"],[data-nxg-season="chuseok"]) .page::before {
+  font-family: 'Batang','Noto Serif KR',serif;
+  font-style: normal;
+  font-size: clamp(23px,5.8vw,42px);
+}
+@media screen and (prefers-reduced-motion: no-preference) {
+  html.nxg-season[data-nxg-season="chuseok"] {
+    --nxgs-image: url('/nxg-season-chuseok-motion.webp');
+  }
+}
 </style>
 <!-- NXG_SEASON_THEME_END -->
 </head>
