@@ -69,6 +69,135 @@
   }
 })();
 </script>
+<!-- NXG_WINTER_THEME_START -->
+<script>
+(function () {
+  const NXG_WINTER_ENABLED = true;
+  if (!NXG_WINTER_ENABLED) return;
+  const path = location.pathname;
+  const params = new URLSearchParams(location.search);
+  const isKiosk = path === '/kiosk';
+  const isKioskSuccess = path === '/success' && params.get('source') === 'kiosk';
+  const isSms = path === '/pay' && params.has('t');
+  const isSmsSuccess = path === '/success' && params.get('source') === 'sms';
+
+  if (!isKiosk && !isKioskSuccess && !isSms && !isSmsSuccess) return;
+
+  if (isSms || isSmsSuccess) {
+    document.documentElement.classList.add('nxg-winter-sms');
+  }
+  const today = new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  if (today >= '2026-12-14' && today <= '2026-12-25') {
+    document.documentElement.classList.add('nxg-winter');
+  }
+})();
+</script>
+<style>
+/* NXG PICK Christmas: visual styling only */
+html.nxg-winter body:not(.hotel-mode) .kiosk-page {
+  background-color: #edf5fb;
+  background-image:
+    linear-gradient(180deg, rgba(5,23,50,.12) 0px, rgba(7,27,56,.15) 120px, rgba(237,245,251,.75) 320px, rgba(237,245,251,.94) 650px, #edf5fb 1000px),
+    url('/nxg-christmas-2026.webp');
+  background-size: 100% 100%, 100% auto;
+  background-position: center top;
+  background-repeat: no-repeat;
+}
+html.nxg-winter body:not(.hotel-mode) .kiosk-page::before,
+html.nxg-winter .nxg-pick-compact:not(.hotel-success-page)::before,
+html.nxg-winter.nxg-winter-sms .page::before {
+  content: 'Merry Christmas';
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  flex: 0 0 auto;
+  padding: 20px 6px 24px;
+  text-align: center;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: clamp(25px, 6.2vw, 48px);
+  font-weight: 700;
+  font-style: italic;
+  line-height: 1.2;
+  letter-spacing: -.025em;
+  color: #fff3cb !important;
+  text-shadow: 0 2px 3px #182d4b, 0 0 12px rgba(255,199,101,.8), 0 0 24px rgba(255,199,101,.4);
+  pointer-events: none;
+}
+html.nxg-winter body:not(.hotel-mode) .kiosk-header {
+  background: rgba(255,255,255,.94);
+  border-radius: 14px;
+  padding: 12px 14px;
+  box-sizing: border-box;
+  box-shadow: 0 3px 14px rgba(10,35,65,.14);
+}
+html.nxg-winter .nxg-pick-compact:not(.hotel-success-page),
+html.nxg-winter.nxg-winter-sms .page {
+  background-color: #142b4e;
+  background-image: linear-gradient(180deg, rgba(4,20,44,.18), rgba(4,20,44,0) 60%), url('/nxg-christmas-2026.webp');
+  background-size: cover;
+  background-position: center center;
+  background-repeat: no-repeat;
+  flex-direction: column;
+  box-sizing: border-box;
+  padding: 18px 0 46px;
+}
+html.nxg-winter .nxg-pick-compact:not(.hotel-success-page)::before,
+html.nxg-winter.nxg-winter-sms .page::before {
+  margin-bottom: 12px;
+  padding: 12px 8px 20px;
+}
+html.nxg-winter .nxg-pick-compact:not(.hotel-success-page) .payment-card,
+html.nxg-winter.nxg-winter-sms .page .payment-card {
+  background: rgba(255,255,255,.96);
+  box-shadow: 0 8px 30px rgba(8,26,49,.3), inset 0 0 0 1px rgba(255,255,255,.75);
+}
+/* Snow is decoration only: it cannot receive clicks or touches. */
+html.nxg-winter body:not(.hotel-mode) .kiosk-page::after,
+html.nxg-winter .nxg-pick-compact:not(.hotel-success-page)::after,
+html.nxg-winter.nxg-winter-sms .page::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none !important;
+  background-image:
+    radial-gradient(circle at 19% 21%, rgba(255,255,255,.96) 0px, rgba(255,255,255,.85) 1.5px, transparent 3px),
+    radial-gradient(circle at 74% 67%, rgba(255,255,255,.95) 0px, rgba(255,255,255,.7) 2.5px, transparent 4.5px),
+    radial-gradient(circle at 46% 35%, rgba(255,255,255,.75) 0px, rgba(255,255,255,.5) 3.5px, transparent 6px),
+    radial-gradient(circle at 85% 8%, rgba(255,255,255,.85) 0px, transparent 1.8px);
+  background-size: 83px 130px, 147px 218px, 239px 330px, 109px 171px;
+  background-repeat: repeat;
+  animation: nxgChristmasSnow 10s linear infinite;
+}
+@keyframes nxgChristmasSnow {
+  from { background-position: 0 0, 0 0, 0 0, 0 0; }
+  to { background-position: 83px 390px, -147px 436px, 239px 330px, -109px 513px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html.nxg-winter body:not(.hotel-mode) .kiosk-page::after,
+  html.nxg-winter .nxg-pick-compact:not(.hotel-success-page)::after,
+html.nxg-winter.nxg-winter-sms .page::after {
+    animation: none;
+    opacity: .6;
+  }
+}
+@media print {
+  html.nxg-winter body:not(.hotel-mode) .kiosk-page::before,
+  html.nxg-winter body:not(.hotel-mode) .kiosk-page::after,
+  html.nxg-winter .nxg-pick-compact:not(.hotel-success-page)::before,
+html.nxg-winter.nxg-winter-sms .page::before,
+  html.nxg-winter .nxg-pick-compact:not(.hotel-success-page)::after,
+html.nxg-winter.nxg-winter-sms .page::after {
+    content: none;
+  }
+  html.nxg-winter body:not(.hotel-mode) .kiosk-page,
+  html.nxg-winter .nxg-pick-compact:not(.hotel-success-page),
+html.nxg-winter.nxg-winter-sms .page {
+    background: white;
+  }
+}
+</style>
+<!-- NXG_WINTER_THEME_END -->
 <!-- NXG_SEASON_THEME_START -->
 <script>
 (function () {
