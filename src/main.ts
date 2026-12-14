@@ -13145,34 +13145,54 @@ rows.forEach((row) => {
 
         const payoutCancelLoadStart = performance.now()
 
-        const { data: cancelRequests, error: cancelRequestError } =
-  await supabase
-    .from('cancel_requests')
-    .select('id, payment_id, status, reason')
-    .eq('status', '요청중')
 
-    console.log(
-      '[출금관리] cancel_requests:',
-      Math.round(performance.now() - payoutCancelLoadStart) + 'ms'
-    )
-    
-if (cancelRequestError) {
-  alert(
-    '취소요청 조회 실패: ' +
-    cancelRequestError.message
-  )
-  return
-}
+        const cancelRequestMap = new Map<number, any>()
 
-const cancelRequestMap =
-  new Map<number, any>()
+        for (let offset = 0; ; offset += 500) {
+          const { data, error } = await supabase
+            .from('cancel_requests')
+            .select('id,payment_id')
+            .order('id', { ascending: true })
+            .range(offset, offset + 499)
 
-;(cancelRequests || []).forEach((request: any) => {
-  cancelRequestMap.set(
-    Number(request.payment_id),
-    request
-  )
-})
+          if (error) {
+            alert('\uCDE8\uC18C\uC694\uCCAD \uC870\uD68C \uC2E4\uD328: ' + error.message)
+            return
+          }
+
+          for (const request of data || []) {
+            cancelRequestMap.set(
+              Number(request.payment_id),
+              request
+            )
+          }
+
+          if ((data || []).length < 500) break
+        }
+
+        console.log(
+          '[PAYOUT] cancel history:',
+          Math.round(performance.now() - payoutCancelLoadStart) + 'ms'
+        )
+
+        const isBlockedPayoutPayment = (p: any) =>
+          !p ||
+          p.status !== 'paid' ||
+          p.payout_hold === true ||
+          p.payout_status === '\uC9C0\uAE09\uC815\uC9C0' ||
+          p.payout_status === '\uCD9C\uAE08\uBCF4\uB958' ||
+          p.settlement_status === '\uCDE8\uC18C' ||
+          Number(p.cancel_amount || 0) !== 0 ||
+          cancelRequestMap.has(Number(p.id)) ||
+          !Number.isSafeInteger(Number(p.merchant_id)) ||
+          Number(p.merchant_id) <= 0 ||
+          !Number.isSafeInteger(Number(p.settlement_amount)) ||
+          Number(p.settlement_amount) <= 0
+
+        const isReadyPayoutPayment = (p: any) =>
+          !isBlockedPayoutPayment(p) &&
+          p.payout_status === '\uCD9C\uAE08\uB300\uAE30' &&
+          String(p.pg_company || '').trim() === '\uCF54\uD398\uC774'
 
 const payoutMerchantCyclesLoadStart = performance.now()
         
@@ -13536,6 +13556,17 @@ branch_admin_name: string
             return
           }
 
+
+          if (
+            row.payout_status !== '\uCD9C\uAE08\uC644\uB8CC' &&
+            (
+              isBlockedPayoutPayment(row) ||
+              !row.payout_status
+            )
+          ) {
+            return
+          }
+
           const settlementCycle =
   settlementCycleMap.get(
     Number(row.merchant_id)
@@ -13548,7 +13579,12 @@ const payoutDate =
   )
         
           const groupKey =
-            String(row.merchant_id || '') + '_' + payoutDate
+            JSON.stringify([
+              String(row.merchant_id || ''),
+              payoutDate,
+              String(row.pg_company || '').trim(),
+              String(row.payout_status || '')
+            ])
         
           const originalAmount = Number(row.amount || 0)
           const amount =
@@ -13618,14 +13654,7 @@ branch_admin_name: row.branch_admin_name || '',
             group.payout_time = row.payout_time
           }
         
-          if (row.payout_status === '출금오류') {
-            group.payout_status = '출금오류'
-          } else if (
-            group.payout_status !== '출금오류' &&
-            row.payout_status !== '출금완료'
-          ) {
-            group.payout_status = '출금대기'
-          }
+
         })
         
         const payoutRows: PayoutGroup[] =
@@ -14102,16 +14131,11 @@ const endDate =
         const canManagePayoutHold = adminId === 'NXGMASTER16'
     
         const totalPayoutAmount = filteredRows.reduce((sum, row) => {
-          if (row.payout_status === '출금완료') {
+          if (row.payout_status !== '\uCD9C\uAE08\uB300\uAE30') {
             return sum
           }
-        
-          const amount = Number(row.amount || 0)
-          const feeAmount = Number(row.fee_amount || 0)
-        
-          const payoutAmount = amount - feeAmount
-        
-          return sum + payoutAmount
+
+          return sum + Number(row.settlement_amount || 0)
         }, 0)
 
         const payoutCount = filteredRows.length
@@ -16212,26 +16236,11 @@ document.querySelector('#payout-excel-download')
           if (!Number.isSafeInteger(merchantId) || merchantId <= 0) continue
           if (ids.length === 0) continue
 
-          const details = ids.map((id) => byId.get(id))
-            .filter((p: any) =>
-              p &&
-              p.payout_status === '출금대기' &&
-              String(p.pg_company || '').trim() === '코페이'
-            )
+          const details = ids
+            .map((id) => byId.get(id))
+            .filter(isReadyPayoutPayment)
 
           if (details.length === 0) continue
-
-          if (details.some((p: any) =>
-            !p ||
-            p.status !== 'paid' ||
-            p.payout_status !== '출금대기' ||
-            p.payout_hold === true ||
-            p.settlement_status === '취소' ||
-            Number(p.cancel_amount || 0) > 0 ||
-            cancelRequestMap.has(Number(p.id)) ||
-            !Number.isSafeInteger(Number(p.settlement_amount)) ||
-            Number(p.settlement_amount) <= 0
-          )) continue
 
           const item = groups.get(merchantId) || {
             id: merchantId,
@@ -16332,33 +16341,10 @@ document.querySelector('#payout-bank-download')
         .flatMap((row) => row.payment_ids.map(Number))
     )
 
-    const duePayments = (payments || []).filter((p: any) => {
-      if (!selectedIds.has(Number(p.id))) return false
-      if (String(p.pg_company || '').trim() !== '코페이') return false
-      if (p.payout_status !== '출금대기') return false
-      if (p.payout_hold === true) return false
-      return true
-    })
-
-    const unsafePayments = duePayments.filter((p: any) =>
-      p.status === 'partial_cancel' ||
-      Number(p.cancel_amount || 0) > 0 ||
-      cancelRequestMap.has(Number(p.id)) ||
-      (p.status !== 'paid' && p.status !== 'cancel') ||
-      p.settlement_status === '취소'
-    )
-
-    if (unsafePayments.length > 0) {
-      alert(
-        '취소 또는 결제상태 확인이 필요한 거래가 ' +
-        unsafePayments.length +
-        '건 있습니다.\n해당 거래 확인 후 다시 다운로드해주세요.'
-      )
-      return
-    }
-
-    let eligiblePayments = duePayments.filter(
-      (p: any) => p.status === 'paid'
+    let eligiblePayments = (payments || []).filter(
+      (p: any) =>
+        selectedIds.has(Number(p.id)) &&
+        isReadyPayoutPayment(p)
     )
 
     if (eligiblePayments.length === 0) {
@@ -16528,6 +16514,53 @@ document.querySelector('#payout-bank-download')
     )
 
     if (!confirmed) return
+
+    try {
+      for (let i = 0; i < eligiblePayments.length; i += 100) {
+        const batch = eligiblePayments.slice(i, i + 100)
+        const ids = batch.map((p: any) => Number(p.id))
+
+        const { data: fresh, error } = await supabase
+          .from('payments')
+          .select('id,merchant_id,status,payout_status,payout_hold,settlement_status,cancel_amount,settlement_amount,pg_company')
+          .in('id', ids)
+
+        if (error || !fresh || fresh.length !== batch.length) {
+          throw new Error('Payment verification failed.')
+        }
+
+        const freshMap = new Map(
+          fresh.map((p: any) => [Number(p.id), p])
+        )
+
+        for (const old of batch) {
+          const current: any = freshMap.get(Number(old.id))
+
+          if (
+            !isReadyPayoutPayment(current) ||
+            Number(current.merchant_id) !== Number(old.merchant_id) ||
+            Number(current.settlement_amount) !== Number(old.settlement_amount)
+          ) {
+            throw new Error('Payment status or amount changed.')
+          }
+        }
+
+        const { data: requests, error: requestError } =
+          await supabase
+            .from('cancel_requests')
+            .select('id')
+            .in('payment_id', ids)
+            .limit(1)
+
+        if (requestError || (requests || []).length > 0) {
+          throw new Error('Cancellation verification failed.')
+        }
+      }
+    } catch (error) {
+      console.error(error)
+      alert('\uCD9C\uAE08\uB300\uC0C1 \uC0C1\uD0DC\uAC00 \uBCC0\uACBD\uB418\uC5C8\uAC70\uB098 \uD655\uC778\uD560 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4. \uC0C8\uB85C\uACE0\uCE68 \uD6C4 \uB2E4\uC2DC \uD655\uC778\uD574\uC8FC\uC138\uC694.')
+      return
+    }
 
     const excelRows = transferRows.map(([, row]) => [
       row.bankName,
