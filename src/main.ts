@@ -6092,6 +6092,8 @@ if (currentAdminId !== 'NXGMASTER16') {
 
        const adminTabs = document.querySelectorAll<HTMLElement>('.admin-tab')
 
+let merchantDocumentEvents: AbortController | null = null
+
 const savedAdminPage = sessionStorage.getItem('adminPage') || 'merchant'
 
 requestAnimationFrame(() => {
@@ -9683,10 +9685,10 @@ status: merchantStatus || '신청'
  })
   })
 
-  const defaultMerchantTab =
-  document.querySelector<HTMLElement>('[data-page="merchant"]')
+merchantDocumentEvents?.abort()
+merchantDocumentEvents = new AbortController()
 
-defaultMerchantTab?.click()
+const merchantEventSignal = merchantDocumentEvents.signal
 
 document.addEventListener('click', async (event) => {
   const target = event.target as HTMLElement
@@ -10510,7 +10512,7 @@ if (parentSelect) {
     }
   })
   })
-})
+}, { signal: merchantEventSignal })
 
 document.addEventListener('change', (event) => {
   const target = event.target as HTMLElement
@@ -10542,7 +10544,7 @@ document.addEventListener('change', (event) => {
       activeTab.click()
     }
   }
-})
+}, { signal: merchantEventSignal })
 
 if (titleBox) {
   titleBox.innerHTML = '▶ 가맹점관리 > 가맹점 관리'
