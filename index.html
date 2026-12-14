@@ -78,7 +78,14 @@
   const params = new URLSearchParams(location.search);
   const isKiosk = path === '/kiosk';
   const isKioskSuccess = path === '/success' && params.get('source') === 'kiosk';
-  if (!isKiosk && !isKioskSuccess) return;
+  const isSms = path === '/pay' && params.has('t');
+  const isSmsSuccess = path === '/success' && params.get('source') === 'sms';
+
+  if (!isKiosk && !isKioskSuccess && !isSms && !isSmsSuccess) return;
+
+  if (isSms || isSmsSuccess) {
+    document.documentElement.classList.add('nxg-winter-sms');
+  }
   const today = new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
   if (today >= '2026-12-14' && today <= '2026-12-25') {
     document.documentElement.classList.add('nxg-winter');
@@ -97,7 +104,8 @@ html.nxg-winter body:not(.hotel-mode) .kiosk-page {
   background-repeat: no-repeat;
 }
 html.nxg-winter body:not(.hotel-mode) .kiosk-page::before,
-html.nxg-winter .nxg-pick-compact:not(.hotel-success-page)::before {
+html.nxg-winter .nxg-pick-compact:not(.hotel-success-page)::before,
+html.nxg-winter.nxg-winter-sms .page::before {
   content: 'Merry Christmas';
   display: block;
   box-sizing: border-box;
@@ -122,7 +130,8 @@ html.nxg-winter body:not(.hotel-mode) .kiosk-header {
   box-sizing: border-box;
   box-shadow: 0 3px 14px rgba(10,35,65,.14);
 }
-html.nxg-winter .nxg-pick-compact:not(.hotel-success-page) {
+html.nxg-winter .nxg-pick-compact:not(.hotel-success-page),
+html.nxg-winter.nxg-winter-sms .page {
   background-color: #142b4e;
   background-image: linear-gradient(180deg, rgba(4,20,44,.18), rgba(4,20,44,0) 60%), url('/nxg-christmas-2026.webp');
   background-size: cover;
@@ -132,17 +141,20 @@ html.nxg-winter .nxg-pick-compact:not(.hotel-success-page) {
   box-sizing: border-box;
   padding: 18px 0 46px;
 }
-html.nxg-winter .nxg-pick-compact:not(.hotel-success-page)::before {
+html.nxg-winter .nxg-pick-compact:not(.hotel-success-page)::before,
+html.nxg-winter.nxg-winter-sms .page::before {
   margin-bottom: 12px;
   padding: 12px 8px 20px;
 }
-html.nxg-winter .nxg-pick-compact:not(.hotel-success-page) .payment-card {
+html.nxg-winter .nxg-pick-compact:not(.hotel-success-page) .payment-card,
+html.nxg-winter.nxg-winter-sms .page .payment-card {
   background: rgba(255,255,255,.96);
   box-shadow: 0 8px 30px rgba(8,26,49,.3), inset 0 0 0 1px rgba(255,255,255,.75);
 }
 /* Snow is decoration only: it cannot receive clicks or touches. */
 html.nxg-winter body:not(.hotel-mode) .kiosk-page::after,
-html.nxg-winter .nxg-pick-compact:not(.hotel-success-page)::after {
+html.nxg-winter .nxg-pick-compact:not(.hotel-success-page)::after,
+html.nxg-winter.nxg-winter-sms .page::after {
   content: '';
   position: fixed;
   inset: 0;
@@ -163,7 +175,8 @@ html.nxg-winter .nxg-pick-compact:not(.hotel-success-page)::after {
 }
 @media (prefers-reduced-motion: reduce) {
   html.nxg-winter body:not(.hotel-mode) .kiosk-page::after,
-  html.nxg-winter .nxg-pick-compact:not(.hotel-success-page)::after {
+  html.nxg-winter .nxg-pick-compact:not(.hotel-success-page)::after,
+html.nxg-winter.nxg-winter-sms .page::after {
     animation: none;
     opacity: .6;
   }
@@ -172,11 +185,14 @@ html.nxg-winter .nxg-pick-compact:not(.hotel-success-page)::after {
   html.nxg-winter body:not(.hotel-mode) .kiosk-page::before,
   html.nxg-winter body:not(.hotel-mode) .kiosk-page::after,
   html.nxg-winter .nxg-pick-compact:not(.hotel-success-page)::before,
-  html.nxg-winter .nxg-pick-compact:not(.hotel-success-page)::after {
+html.nxg-winter.nxg-winter-sms .page::before,
+  html.nxg-winter .nxg-pick-compact:not(.hotel-success-page)::after,
+html.nxg-winter.nxg-winter-sms .page::after {
     content: none;
   }
   html.nxg-winter body:not(.hotel-mode) .kiosk-page,
-  html.nxg-winter .nxg-pick-compact:not(.hotel-success-page) {
+  html.nxg-winter .nxg-pick-compact:not(.hotel-success-page),
+html.nxg-winter.nxg-winter-sms .page {
     background: white;
   }
 }
