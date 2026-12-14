@@ -69,6 +69,102 @@
   }
 })();
 </script>
+<!-- NXG_WINTER_THEME_START -->
+<script>
+(function () {
+  const NXG_WINTER_ENABLED = true;
+
+  if (!NXG_WINTER_ENABLED) return;
+
+  const path = location.pathname;
+  const params = new URLSearchParams(location.search);
+
+  const isKiosk = path === '/kiosk';
+
+  const isKioskSuccess =
+    path === '/success' &&
+    params.get('source') === 'kiosk';
+
+  if (!isKiosk && !isKioskSuccess) return;
+
+  const today = new Date(
+    Date.now() + 9 * 60 * 60 * 1000
+  ).toISOString().slice(0, 10);
+
+  if (today >= '2026-12-14' &&
+      today <= '2026-12-25') {
+    document.documentElement.classList.add('nxg-winter');
+  }
+})();
+</script>
+
+<style>
+html.nxg-winter body:not(.hotel-mode) .kiosk-page,
+html.nxg-winter .nxg-pick-compact:not(.hotel-success-page) {
+  background-color: #eaf4fa;
+
+  background-image:
+    radial-gradient(circle, rgba(255,255,255,.98) 2px, transparent 3px),
+    radial-gradient(circle, rgba(255,255,255,.9) 3px, transparent 4px),
+    radial-gradient(circle, rgba(255,255,255,.7) 1px, transparent 2px),
+    linear-gradient(180deg, #c5dfef 0%, #e7f2f9 55%, #ffffff 100%);
+
+  background-size:
+    110px 150px,
+    190px 240px,
+    80px 110px,
+    100% 100%;
+
+  animation: nxgWinterSnow 15s linear infinite;
+}
+
+html.nxg-winter body:not(.hotel-mode) .kiosk-header {
+  background-color: #dcecf5;
+
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='340' height='100' viewBox='0 0 340 100'%3E%3Cpath d='M0 89 Q85 72 170 91 T340 85 V100 H0Z' fill='%23ffffff'/%3E%3Cpath d='M24 12 L8 44 H15 L2 65 H12 L0 84 H48 L36 65 H46 L33 44 H40Z' fill='%23367b65'/%3E%3Cpath d='M24 12 L12 35 L24 30 L36 35Z M13 54 L6 63 L24 58 L42 63 L34 52Z' fill='%23ffffff'/%3E%3Ccircle cx='18' cy='48' r='3' fill='%23dba64b'/%3E%3Ccircle cx='31' cy='70' r='3' fill='%23cf5252'/%3E%3Cpath d='M316 18 L300 49 H307 L294 70 H304 L292 88 H340 L328 70 H338 L325 49 H332Z' fill='%23367b65'/%3E%3Cpath d='M316 18 L304 40 L316 35 L328 40Z M305 60 L298 69 L316 64 L334 69 L326 58Z' fill='%23ffffff'/%3E%3C/svg%3E");
+
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  border-radius: 14px;
+  padding: 14px 42px;
+  box-sizing: border-box;
+}
+
+/* Payment completed / order number screen */
+html.nxg-winter .nxg-pick-compact:not(.hotel-success-page) .payment-card {
+  background: linear-gradient(
+    180deg,
+    #edf7fc 0%,
+    #ffffff 28%,
+    #ffffff 100%
+  );
+
+  box-shadow:
+    0 8px 28px rgba(40,85,120,.16),
+    inset 0 0 0 1px #c5ddeb;
+}
+
+@keyframes nxgWinterSnow {
+  from {
+    background-position: 0 0, 0 0, 0 0, 0 0;
+  }
+
+  to {
+    background-position: 110px 150px,
+                         -190px 240px,
+                         80px 110px,
+                         0 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.nxg-winter body:not(.hotel-mode) .kiosk-page,
+  html.nxg-winter .nxg-pick-compact:not(.hotel-success-page) {
+    animation: none;
+  }
+}
+</style>
+<!-- NXG_WINTER_THEME_END -->
 </head>
   <body>
     <div id="app"></div>
