@@ -13079,7 +13079,7 @@ rows.forEach((row) => {
       
           let query = supabase
             .from('payments')
-            .select('*', allPayments.length === 0 ? { count: 'exact' } : undefined)
+            .select('id,merchant_id,merchant_name,manager_admin_name,agency_admin_name,branch_admin_name,order_id,payment_key,payment_method,pg_company,pg_mid,approval_number,approved_at,created_at,amount,fee_amount,settlement_amount,cancel_amount,status,settlement_status,payout_status,payout_time,payout_hold,payout_hold_reason,payout_hold_at,payout_hold_by,payout_error_message,account_error_message', allPayments.length === 0 ? { count: 'exact' } : undefined)
             .order('id', { ascending: false })
             .limit(pageSize)
       
