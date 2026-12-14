@@ -8059,6 +8059,33 @@ return
   if (tableHead) tableHead.innerHTML = ''
   if (paymentTableBody) paymentTableBody.innerHTML = ''
           
+
+  const organizationDataStart = performance.now()
+
+  const organizationDataRequest = fetch(
+    '/api/admin-organization-data?view=pc-monthly',
+    {
+      method: 'GET',
+      credentials: 'include',
+      cache: 'no-store'
+    }
+  ).then(async response => {
+    const result = await response.json()
+
+    console.log(
+      '[NXG] Organization monthly sales:',
+      Math.round(performance.now() - organizationDataStart) + 'ms'
+    )
+
+    return { ok: response.ok, result }
+  }).catch(error => ({
+    ok: false,
+    result: {
+      success: false,
+      message: String(error)
+    }
+  }))
+
   let adminUsers: any[] = []
 
   try {
@@ -8177,73 +8204,54 @@ if (
 
            
 
-            let orgMerchants: any[] = []
-let orgPayments: any[] = []
 
-const cachedOrganizationData =
-  (window as any).nxgOrganizationDataCache
+let orgMerchants: any[] = []
+const organizationSalesMap = new Map<string, number>()
 
 try {
-  const organizationDataStart = performance.now()
+  const { ok, result } = await organizationDataRequest
 
-  const response =
-  cachedOrganizationData
-    ? {
-        ok: true
-      }
-    : await fetch(
-        '/api/admin-organization-data',
-        {
-          method: 'GET',
-          credentials: 'include',
-          cache: 'no-store'
-        }
-      )
-
-const result =
-  cachedOrganizationData ||
-  await (response as Response).json()
-
-console.log(
-  '[조직관리] admin-organization-data:',
-  Math.round(performance.now() - organizationDataStart) + 'ms'
-)
-
-if (
-  !response.ok ||
-  !result?.success
-) {
-    throw new Error(
-      result?.message ||
-      '조직 정보를 불러오지 못했습니다.'
-    )
+  if (
+    !ok ||
+    !result?.success ||
+    !Array.isArray(result.merchants) ||
+    !Array.isArray(result.monthlySales)
+  ) {
+    throw new Error('Organization lookup failed')
   }
 
-  orgMerchants =
-    result.merchants || []
+  orgMerchants = result.merchants
 
-  orgPayments =
-    result.payments || []
+  for (const row of result.monthlySales) {
+    const merchantId = Number(row.merchant_id)
+    const amount = Number(row.amount)
+    const month = String(row.month || '')
 
-    if (!cachedOrganizationData) {
-      ;(window as any).nxgOrganizationDataCache =
-        result
+    if (
+      !Number.isSafeInteger(merchantId) ||
+      merchantId <= 0 ||
+      !Number.isSafeInteger(amount) ||
+      !/^\d{4}-\d{2}$/.test(month)
+    ) {
+      throw new Error('Invalid monthly sales row')
     }
 
-} catch (error) {
-  console.error(
-    '조직관리 데이터 조회 오류:',
-    error
-  )
+    const key = merchantId + ':' + month
 
-  alert(
-    '조직 정보를 불러오지 못했습니다.'
-  )
+    if (organizationSalesMap.has(key)) {
+      throw new Error('Duplicate monthly sales row')
+    }
+
+    organizationSalesMap.set(key, amount)
+  }
+
+} catch (error) {
+  console.error('[NXG] Organization lookup error:', error)
+
+  alert('\uC870\uC9C1 \uC815\uBCF4\uB97C \uBD88\uB7EC\uC624\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4.')
 
   return
 }
-
-
 
 const getOrgCommissionRate = (
   adminUser: any,
@@ -8295,56 +8303,17 @@ const getOrganizationMonthLabel = () => {
   )
 }
 
-const getMerchantPaymentAmount = (
-  merchantId: number
-) => {
-  const targetDate =
-    getOrganizationMonthDate()
 
-  const monthStart = new Date(
-    targetDate.getFullYear(),
-    targetDate.getMonth(),
-    1,
-    0,
-    0,
-    0,
-    0
-  )
+const getMerchantPaymentAmount = (merchantId: number) => {
+  const targetDate = getOrganizationMonthDate()
 
-  const nextMonthStart = new Date(
-    targetDate.getFullYear(),
-    targetDate.getMonth() + 1,
-    1,
-    0,
-    0,
-    0,
-    0
-  )
+  const month =
+    targetDate.getFullYear() + '-' +
+    String(targetDate.getMonth() + 1).padStart(2, '0')
 
-  return (orgPayments || [])
-    .filter((payment) => {
-      if (
-        Number(payment.merchant_id) !==
-        merchantId
-      ) {
-        return false
-      }
-
-      const paymentDate = new Date(
-        payment.approved_at ||
-        payment.created_at
-      )
-
-      return (
-        paymentDate >= monthStart &&
-        paymentDate < nextMonthStart
-      )
-    })
-    .reduce(
-      (sum, payment) =>
-        sum + Number(payment.amount || 0),
-      0
-    )
+  return organizationSalesMap.get(
+    merchantId + ':' + month
+  ) || 0
 }
 
 const getOrganizationMonthToolbar = () => {

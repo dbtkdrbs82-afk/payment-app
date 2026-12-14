@@ -292,6 +292,32 @@ import type {
       /*
        * 소속 가맹점 결제만 조회
        */
+
+      if (req.query.view === 'pc-monthly') {
+        const { data: monthlySales, error: monthlySalesError } =
+          await supabase.rpc('nxg_org_monthly_sales_v1', {
+            p_merchant_ids: merchantIds
+          })
+
+        if (monthlySalesError || !Array.isArray(monthlySales)) {
+          console.error(
+            '[NXG] Monthly sales lookup failed:',
+            monthlySalesError
+          )
+
+          return res.status(500).json({
+            success: false,
+            message: 'Monthly sales lookup failed.'
+          })
+        }
+
+        return res.status(200).json({
+          success: true,
+          merchants: merchants || [],
+          monthlySales
+        })
+      }
+
       let payments: any[] = []
 
       if (merchantIds.length > 0) {
