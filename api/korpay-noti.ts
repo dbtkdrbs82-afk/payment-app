@@ -226,6 +226,48 @@ if (cancelYN === 'Y') {
       })
     }
   
+
+    if (
+      isFullCancel &&
+      Array.isArray(canceledPayment) &&
+      canceledPayment.some(
+        (row: any) =>
+          Number(row.id) === Number(originalPayment.id) &&
+          row.status === 'cancel'
+      )
+    ) {
+      try {
+        const requestResponse = await fetch(
+          supabaseUrl + '/rest/v1/cancel_requests' +
+          '?payment_id=eq.' + Number(originalPayment.id) +
+          '&status=eq.' + encodeURIComponent('\uC694\uCCAD\uC911'),
+          {
+            method: 'PATCH',
+            headers: {
+              ...headers,
+              Prefer: 'return=minimal'
+            },
+            body: JSON.stringify({
+              status: '\uC2B9\uC778\uC644\uB8CC',
+              processed_at: new Date().toISOString()
+            })
+          }
+        )
+
+        if (!requestResponse.ok) {
+          console.error(
+            '[KORPAY] Cancel request sync failed:',
+            await requestResponse.text()
+          )
+        }
+      } catch (error) {
+        console.error(
+          '[KORPAY] Cancel request sync error:',
+          error
+        )
+      }
+    }
+
     const canceledOrderNo =
       String(noti.ordNo || '').trim()
   
