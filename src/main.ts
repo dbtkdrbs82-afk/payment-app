@@ -13081,7 +13081,7 @@ rows.forEach((row) => {
       
           let query = supabase
             .from('payments')
-            .select('id,merchant_id,merchant_name,manager_admin_name,agency_admin_name,branch_admin_name,order_id,payment_key,payment_method,pg_company,pg_mid,approval_number,approved_at,created_at,amount,fee_amount,settlement_amount,cancel_amount,status,settlement_status,payout_status,payout_time,payout_hold,payout_hold_reason,payout_hold_at,payout_hold_by,payout_error_message,account_error_message', allPayments.length === 0 ? { count: 'exact' } : undefined)
+            .select('id,merchant_id,merchant_name,manager_admin_name,agency_admin_name,branch_admin_name,order_id,payment_key,payment_method,pg_company,pg_mid,approval_number,approved_at,created_at,amount,fee_amount,settlement_amount,cancel_amount,status,settlement_status,payout_status,payout_time,payout_hold,payout_hold_reason,payout_hold_at,payout_hold_by,payout_error_message,account_error_message,settlement_cycle,settlement_due_date', allPayments.length === 0 ? { count: 'exact' } : undefined)
             .order('id', { ascending: false })
             .limit(pageSize)
       
@@ -13193,8 +13193,29 @@ rows.forEach((row) => {
           Math.round(performance.now() - payoutCancelLoadStart) + 'ms'
         )
 
+        const settlementReviewPayments = (payments || []).filter(
+          (p: any) =>
+            p.pg_company === '코페이' &&
+            p.status === 'paid' &&
+            p.payout_status !== '출금완료' &&
+            p.settlement_cycle === '확인필요'
+        )
+
+        if (settlementReviewPayments.length > 0) {
+          alert(
+            '정산예정일 확인 필요: ' +
+            settlementReviewPayments.length + '건\n' +
+            'Payment ID: ' +
+            settlementReviewPayments.slice(0, 20).map((p: any) => p.id).join(', ')
+          )
+        }
+
         const isBlockedPayoutPayment = (p: any) =>
           !p ||
+          (
+            p.pg_company === '코페이' &&
+            p.settlement_cycle === '확인필요'
+          ) ||
           p.status !== 'paid' ||
           p.payout_hold === true ||
           p.payout_status === '\uC9C0\uAE09\uC815\uC9C0' ||
@@ -13534,23 +13555,30 @@ branch_admin_name: string
             return
           }
 
-          const settlementCycle =
-  settlementCycleMap.get(
-    Number(row.merchant_id)
-  ) || '1일'
+          const hasFixedSettlement =
+            String(row.pg_company || '').trim() === '코페이' &&
+            !!row.settlement_cycle &&
+            !!row.settlement_due_date
 
-const payoutDate =
-  getPayoutDate(
-    row.created_at,
-    settlementCycle
-  )
+          const settlementCycle =
+            (hasFixedSettlement ? row.settlement_cycle : null) ||
+            settlementCycleMap.get(Number(row.merchant_id)) ||
+            '1일'
+
+          const payoutDate =
+            hasFixedSettlement
+              ? row.settlement_due_date
+              : getPayoutDate(row.created_at, settlementCycle)
         
           const groupKey =
             JSON.stringify([
               String(row.merchant_id || ''),
               payoutDate,
               String(row.pg_company || '').trim(),
-              String(row.payout_status || '')
+              String(row.payout_status || ''),
+              String(row.pg_company || '').trim() === '코페이'
+                ? settlementCycle
+                : ''
             ])
         
           const originalAmount = Number(row.amount || 0)
@@ -13856,11 +13884,15 @@ let payoutCardView:
               
                 } else if (pgCompany === '코페이') {
               
-                  incomingDate =
-                    getPayoutDate(
-                      row.created_at,
-                      row.settlement_cycle || '1일'
-                    )
+                  const cycle = String(row.settlement_cycle || '1')
+                  if (!['1', '3', '4', '7'].includes(cycle)) {
+                    return false
+                  }
+
+                  incomingDate = getPayoutDate(
+                    row.created_at,
+                    cycle === '1' ? '1' : '3'
+                  )
               
                 }
               
@@ -14089,6 +14121,10 @@ const endDate =
         const incomingExpectedAmount =
   (payments || []).reduce((sum, row: any) => {
 
+    if (row.settlement_cycle === '확인필요') {
+      return sum
+    }
+
     const pgCompany =
       String(row.pg_company || '').trim()
 
@@ -14112,6 +14148,7 @@ const endDate =
     }
 
     const merchantCycle =
+      (row.settlement_due_date ? row.settlement_cycle : null) ||
       settlementCycleMap.get(Number(row.merchant_id))
       || '1\uC77C'
 
@@ -16108,7 +16145,7 @@ document.querySelector('#payout-bank-download')
 
         const { data: fresh, error } = await supabase
           .from('payments')
-          .select('id,merchant_id,status,payout_status,payout_hold,settlement_status,cancel_amount,settlement_amount,pg_company')
+          .select('id,merchant_id,status,payout_status,payout_hold,settlement_status,cancel_amount,settlement_amount,pg_company,settlement_cycle,settlement_due_date')
           .in('id', ids)
 
         if (error || !fresh || fresh.length !== batch.length) {
@@ -16125,7 +16162,9 @@ document.querySelector('#payout-bank-download')
           if (
             !isReadyPayoutPayment(current) ||
             Number(current.merchant_id) !== Number(old.merchant_id) ||
-            Number(current.settlement_amount) !== Number(old.settlement_amount)
+            Number(current.settlement_amount) !== Number(old.settlement_amount) ||
+            current.settlement_cycle !== old.settlement_cycle ||
+            current.settlement_due_date !== old.settlement_due_date
           ) {
             throw new Error('Payment status or amount changed.')
           }
