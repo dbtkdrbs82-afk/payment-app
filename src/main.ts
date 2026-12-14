@@ -13018,6 +13018,53 @@ rows.forEach((row) => {
           '</tr>'
       }
 
+
+      const payoutAdminUsersRequest = (async () => {
+  const payoutAdminUsersLoadStart = performance.now()
+
+  const cachedPayoutAdminUsers =
+  (window as any).nxgAdminUsersCache
+
+  const response =
+  cachedPayoutAdminUsers
+    ? {
+        ok: true,
+        json: async () => ({
+          success: true,
+          users: cachedPayoutAdminUsers
+        })
+      }
+    : await fetch(
+        '/api/admin-user-list',
+        {
+          method: 'GET',
+          credentials: 'include',
+          cache: 'no-store'
+        }
+      )
+
+  const result =
+  cachedPayoutAdminUsers
+    ? {
+        success: true,
+        users: cachedPayoutAdminUsers
+      }
+    : await response.json()
+
+  console.log(
+    '[출금관리] admin-user-list:',
+    Math.round(performance.now() - payoutAdminUsersLoadStart) + 'ms'
+  )
+
+        return { response, result }
+      })().catch(error => ({
+        response: { ok: false },
+        result: {
+          success: false,
+          message: String(error)
+        }
+      }))
+
       const payoutPaymentsLoadStart = performance.now()
     
       const { data: payments, error } = await (async () => {
@@ -13608,41 +13655,7 @@ if (payoutOrgMerchantError) {
 let payoutOrgAdmins: any[] = []
 
 try {
-  const payoutAdminUsersLoadStart = performance.now()
-
-  const cachedPayoutAdminUsers =
-  (window as any).nxgAdminUsersCache
-  
-  const response =
-  cachedPayoutAdminUsers
-    ? {
-        ok: true,
-        json: async () => ({
-          success: true,
-          users: cachedPayoutAdminUsers
-        })
-      }
-    : await fetch(
-        '/api/admin-user-list',
-        {
-          method: 'GET',
-          credentials: 'include',
-          cache: 'no-store'
-        }
-      )
-
-  const result =
-  cachedPayoutAdminUsers
-    ? {
-        success: true,
-        users: cachedPayoutAdminUsers
-      }
-    : await response.json()
-
-  console.log(
-    '[출금관리] admin-user-list:',
-    Math.round(performance.now() - payoutAdminUsersLoadStart) + 'ms'
-  )
+  const { response, result } = await payoutAdminUsersRequest
 
   if (
     !response.ok ||
