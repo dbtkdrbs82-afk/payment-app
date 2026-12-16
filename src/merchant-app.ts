@@ -2064,7 +2064,7 @@ if (isManualPayment) {
         <small>문자 · 카카오톡 결제요청</small>
       </button>
 
-      <button type="button" class="merchant-mobile-menu-card" data-menu="academy-payments">
+      <button type="button" class="merchant-mobile-menu-card" data-menu="academy-payments" style="grid-column:1 / -1">
         <span class="merchant-mobile-menu-icon">📋</span>
         <strong>결제내역</strong>
         <small>결제 및 취소내역</small>
@@ -2417,7 +2417,7 @@ if (isManualPayment) {
 
               </section>
            `
-  : isManualPayment
+  : (isManualPayment || isAcademy)
     ? ''
     : `
       <section class="merchant-mobile-welcome">
