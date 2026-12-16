@@ -20929,6 +20929,42 @@ cardInputs.forEach(
 
 
 // NXG_ACADEMY_SMS
+
+function nxgAcademyMobileMenu(active: string) {
+  const menus = [
+    ['home', '관리홈', '/merchant-app/home'],
+    ['members', '회원관리', '/merchant-app/academy/members'],
+    ['billings', '청구관리', '/merchant-app/academy/billings'],
+    ['batch', '수기결제', '/merchant-app/academy/batch'],
+    ['sms', 'SMS결제', '/merchant-app/card/sms'],
+    ['payments', '결제내역', '/merchant-app/academy/payments']
+  ]
+
+  return '<nav aria-label="아카데미 메뉴" style="' +
+    'display:grid!important;' +
+    'grid-template-columns:repeat(3,minmax(0,1fr))!important;' +
+    'gap:6px!important;width:100%!important;' +
+    'margin:0 0 16px!important;padding:0!important;' +
+    'box-sizing:border-box!important;">' +
+    menus.map(([key, label, url]) =>
+      '<a href="' + url + '"' +
+      (active === key ? ' aria-current="page"' : '') +
+      ' style="display:flex!important;' +
+      'align-items:center!important;' +
+      'justify-content:center!important;' +
+      'width:100%!important;min-width:0!important;' +
+      'max-width:none!important;height:44px!important;' +
+      'margin:0!important;padding:0 3px!important;' +
+      'box-sizing:border-box!important;' +
+      'border-radius:8px!important;' +
+      'text-decoration:none!important;' +
+      'font-size:13px!important;font-weight:700!important;' +
+      'color:#ffffff!important;background:' +
+      (active === key ? '#10365e' : '#174981') +
+      '!important;">' + label + '</a>'
+    ).join('') + '</nav>'
+}
+
 function renderAcademyMobileSms() {
   const merchantId = Number(
     sessionStorage.getItem('login_merchant_id') || 0
@@ -20944,17 +20980,14 @@ function renderAcademyMobileSms() {
 
   app.innerHTML = `
     <div class="merchant-mobile-home">
-      <header class="merchant-mobile-header">
-        <div class="merchant-mobile-brand">NXG PICK</div>
-        <button id="academy-sms-back"
-          class="merchant-mobile-logout">이전</button>
-      </header>
+      
+      <main class="merchant-mobile-content"
+        style="width:100%!important;max-width:760px!important;margin:0 auto!important;padding:12px!important;">
+        <h1 style="font-size:23px;color:#174981;margin:10px 0 16px;">
+          SMS결제
+        </h1>
+        ${nxgAcademyMobileMenu("sms")}
 
-      <main class="merchant-mobile-content">
-        <div class="merchant-mobile-page-title">
-          <h1>SMS결제</h1>
-          <span>개별 · 단체 결제요청</span>
-        </div>
 
         <div class="merchant-mobile-manual-card">
           <div class="merchant-mobile-btn-row">
@@ -21105,9 +21138,7 @@ function renderAcademyMobileSms() {
     rows.appendChild(row)
   }
 
-  document.getElementById('academy-sms-back')!.onclick = () => {
-    location.href = '/merchant-app/home'
-  }
+  
 
   document.getElementById('academy-sms-add')!.onclick = () => {
     if (!preparing) addRow()

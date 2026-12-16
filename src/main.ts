@@ -313,7 +313,47 @@ document.addEventListener(
   true
 )
 
+
+function nxgAcademyMobileMenu(active: string) {
+  const menus = [
+    ['home', '관리홈', '/merchant-app/home'],
+    ['members', '회원관리', '/merchant-app/academy/members'],
+    ['billings', '청구관리', '/merchant-app/academy/billings'],
+    ['batch', '수기결제', '/merchant-app/academy/batch'],
+    ['sms', 'SMS결제', '/merchant-app/card/sms'],
+    ['payments', '결제내역', '/merchant-app/academy/payments']
+  ]
+
+  return '<nav aria-label="아카데미 메뉴" style="' +
+    'display:grid!important;' +
+    'grid-template-columns:repeat(3,minmax(0,1fr))!important;' +
+    'gap:6px!important;width:100%!important;' +
+    'margin:0 0 16px!important;padding:0!important;' +
+    'box-sizing:border-box!important;">' +
+    menus.map(([key, label, url]) =>
+      '<a href="' + url + '"' +
+      (active === key ? ' aria-current="page"' : '') +
+      ' style="display:flex!important;' +
+      'align-items:center!important;' +
+      'justify-content:center!important;' +
+      'width:100%!important;min-width:0!important;' +
+      'max-width:none!important;height:44px!important;' +
+      'margin:0!important;padding:0 3px!important;' +
+      'box-sizing:border-box!important;' +
+      'border-radius:8px!important;' +
+      'text-decoration:none!important;' +
+      'font-size:13px!important;font-weight:700!important;' +
+      'color:#ffffff!important;background:' +
+      (active === key ? '#10365e' : '#174981') +
+      '!important;">' + label + '</a>'
+    ).join('') + '</nav>'
+}
+
 function getMemberMenuHtml(activeMenu: string) {
+  if (nxgAcademyMobile) {
+    return nxgAcademyMobileMenu(activeMenu)
+  }
+
   return `
     <div class="member-main-tabs">
       <button id="merchant-home-tab" class="${activeMenu === 'home' ? 'active' : ''}">관리홈</button>
@@ -36708,23 +36748,14 @@ ${getMemberMenuHtml('batch')}
 
   bindMemberMenuEvents()
 
-  // NXG ACADEMY MOBILE MANUAL
+  
   if (nxgAcademyMobile) {
-    const manual = document.createElement('button')
-    manual.type = 'button'
-    manual.textContent = '개별 수기결제'
-    manual.style.cssText =
-      'width:100%;padding:14px;margin:0 0 12px;' +
-      'background:#174981;color:#fff;border-radius:10px'
+    const button = document.getElementById('batch-complete-btn')
 
-    manual.onclick = () => {
-      location.href = '/merchant-app/card/manual'
+    if (button) {
+      button.textContent = '개별 결제 / 현금영수증'
     }
-
-    document.querySelector('.academy-batch-tools')
-      ?.before(manual)
   }
-
 
   bindAcademyPagination(
     'academy-batch',

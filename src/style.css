@@ -14972,3 +14972,66 @@ body.nxg-academy-mobile .academy-batch-preview-table-wrap {
   max-width: 100% !important;
   overflow-x: auto !important;
 }
+
+
+/* NXG ACADEMY FINAL MENU LAYOUT */
+
+body.nxg-academy-mobile .academy-batch-tools {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 6px !important;
+  padding: 0 !important;
+}
+
+body.nxg-academy-mobile .academy-batch-tools > button,
+body.nxg-academy-mobile .academy-batch-tools > label {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  grid-column: auto !important;
+  grid-row: auto !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  height: 48px !important;
+  margin: 0 !important;
+  padding: 4px !important;
+  font-size: 12px !important;
+  white-space: normal !important;
+  text-align: center !important;
+  box-sizing: border-box !important;
+}
+
+body.nxg-academy-mobile #billing-kakao-send-btn {
+  display: none !important;
+}
+
+body.nxg-academy-mobile .billing-button-group {
+  grid-template-columns: minmax(0, 1fr) !important;
+  padding: 0 !important;
+}
+
+body.nxg-academy-mobile #bulk-add-billing-btn {
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: none !important;
+}
+
+body.nxg-academy-mobile .billing-date-search {
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+}
+
+body.nxg-academy-mobile .billing-date-search > input[type="date"] {
+  grid-column: span 2 !important;
+}
+
+body.nxg-academy-mobile .billing-date-search > input[type="text"] {
+  grid-column: span 3 !important;
+}
+
+body.nxg-academy-mobile .billing-date-search > button {
+  grid-column: span 1 !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: none !important;
+}
