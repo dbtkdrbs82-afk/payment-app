@@ -3032,7 +3032,7 @@ try {
 
 let merchantOrdersAutoRefreshTimer: number | null = null
 
-async function renderMerchantOrders() {
+async function renderMerchantOrders(latestRows?: any[]) {
 
   if (merchantOrdersAutoRefreshTimer !== null) {
     window.clearInterval(merchantOrdersAutoRefreshTimer)
@@ -3508,7 +3508,9 @@ titleBox?.insertAdjacentElement(
         ] =
           await Promise.all([
         
-            supabase
+            latestRows !== undefined
+              ? Promise.resolve({ data: latestRows, error: null })
+              : supabase
               .from('orders')
               .select('*')
               .eq(
@@ -6067,7 +6069,7 @@ receiptButton?.addEventListener(
       )
 
         // 테이블오더 신규 주문 자동 감지
-  if (isTableOrderOrders || orderMerchantType === '일반매장') {
+  if (isTableOrderOrders || orderMerchantType === '일반매장' || orderMerchantType === '수기결제') {
 
     let lastKnownOrderId = Math.max(
       0,
@@ -6093,6 +6095,7 @@ receiptButton?.addEventListener(
           return
         }
 
+        const activeTimer = merchantOrdersAutoRefreshTimer
         checkingOrders = true
 
         try {
@@ -6122,11 +6125,43 @@ receiptButton?.addEventListener(
             const newOrderArrived = newestId > lastKnownOrderId
 
             if (currentOrderState !== previousOrderState) {
+              const latestResult = await supabase
+                .from('orders')
+                .select('*')
+                .eq('merchant_id', merchantId)
+                .gte('created_at', startIso)
+                .lte('created_at', endIso)
+                .order('id', { ascending: false })
+
+              if (latestResult.error) {
+                console.error('Latest order refresh failed:', latestResult.error)
+                return
+              }
+
+              const latestRows = latestResult.data || []
+
+              const latestState = JSON.stringify(
+                latestRows.map((row: any) => [
+                  row.id, row.order_status, row.cancel_status
+                ]).sort((a: any, b: any) => Number(a[0]) - Number(b[0]))
+              )
+
+              if (latestState !== currentOrderState) return
+
+              if (
+                merchantOrdersAutoRefreshTimer !== activeTimer ||
+                location.pathname !== '/merchant-app/orders'
+              ) return
+
+              latestRows.sort((a: any, b: any) =>
+                Date.parse(b.created_at) - Date.parse(a.created_at)
+              )
+
               previousOrderState = currentOrderState
 
               lastKnownOrderId = newestId
             
-              await renderMerchantOrders()
+              await renderMerchantOrders(latestRows)
 
               // 신규 주문일 때만 음성 안내
               const voiceEnabled = isTableOrderOrders
