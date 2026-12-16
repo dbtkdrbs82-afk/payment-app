@@ -15035,3 +15035,81 @@ body.nxg-academy-mobile .billing-date-search > button {
   min-width: 0 !important;
   max-width: none !important;
 }
+
+
+/* NXG ACADEMY MOBILE RECEIPT LAYOUT */
+
+body.nxg-academy-mobile #academy-receipt-modal {
+  padding: 10px !important;
+  box-sizing: border-box !important;
+}
+
+body.nxg-academy-mobile .merchant-mobile-receipt-box {
+  padding: 10px !important;
+  box-sizing: border-box !important;
+}
+
+body.nxg-academy-mobile .merchant-mobile-receipt-box section {
+  min-width: 0 !important;
+  margin-bottom: 14px !important;
+}
+
+body.nxg-academy-mobile .merchant-mobile-receipt-box .receipt-header {
+  margin-bottom: 14px !important;
+  padding-bottom: 10px !important;
+}
+
+body.nxg-academy-mobile .merchant-mobile-receipt-box table {
+  width: 100% !important;
+  max-width: 100% !important;
+  table-layout: fixed !important;
+  border-collapse: collapse !important;
+}
+
+body.nxg-academy-mobile .merchant-mobile-receipt-box th,
+body.nxg-academy-mobile .merchant-mobile-receipt-box td {
+  min-width: 0 !important;
+  padding: 5px 4px !important;
+  font-size: 11px !important;
+  line-height: 1.4 !important;
+  white-space: normal !important;
+  box-sizing: border-box !important;
+  overflow-wrap: anywhere !important;
+}
+
+body.nxg-academy-mobile .merchant-mobile-receipt-box th {
+  width: 20% !important;
+  word-break: normal !important;
+}
+
+body.nxg-academy-mobile .merchant-mobile-receipt-box td {
+  width: auto !important;
+  word-break: break-all !important;
+}
+
+body.nxg-academy-mobile .merchant-mobile-receipt-box .receipt-grid {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) !important;
+  gap: 0 !important;
+}
+
+body.nxg-academy-mobile .merchant-mobile-receipt-box .receipt-grid th {
+  width: 32% !important;
+}
+
+body.nxg-academy-mobile .merchant-mobile-receipt-box .receipt-grid td {
+  width: 68% !important;
+}
+
+body.nxg-academy-mobile .merchant-mobile-receipt-box .receipt-total th,
+body.nxg-academy-mobile .merchant-mobile-receipt-box .receipt-total td {
+  font-size: 14px !important;
+  padding: 8px 5px !important;
+  font-weight: 800 !important;
+}
+
+body.nxg-academy-mobile .merchant-mobile-receipt-box .receipt-total td {
+  text-align: right !important;
+  word-break: normal !important;
+}
+
