@@ -1,3 +1,4 @@
+import { mountNxgReceiptShare } from './nxg-receipt-share'
 import { mountNxgAdminSchedules } from './nxg-admin-schedule-ui'
 import './style.css'
 import { mountNxgNoticeAdmin } from './nxg-notice-ui'
@@ -91,7 +92,37 @@ const supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS
 
 const supabase = createClient(supabaseUrl, supabaseKey)
 const app = document.querySelector<HTMLDivElement>('#app')!
-const path = window.location.pathname
+const nxgAcademyRoutes: Record<string, string> = {
+    '/merchant-app/academy/members': '/merchant-members',
+    '/merchant-app/academy/billings': '/merchant-billings',
+    '/merchant-app/academy/batch': '/merchant-batch',
+    '/merchant-app/academy/payments': '/merchant-academy-payments'
+  }
+
+  const nxgAcademyMobile =
+    Object.prototype.hasOwnProperty.call(
+      nxgAcademyRoutes, window.location.pathname
+    )
+
+  const path = nxgAcademyMobile
+    ? nxgAcademyRoutes[window.location.pathname]
+    : window.location.pathname
+
+  function nxgAcademyRoute(target: string): string {
+    if (!nxgAcademyMobile) return target
+
+    if (target === '/merchant-admin') {
+      return '/merchant-app/home'
+    }
+
+    return Object.keys(nxgAcademyRoutes).find(
+      key => nxgAcademyRoutes[key] === target
+    ) || target
+  }
+
+  if (nxgAcademyMobile) {
+    document.body.classList.add('nxg-academy-mobile')
+  }
 
 
 
@@ -130,6 +161,13 @@ if (!sessionStorage.getItem('login_merchant_id')) {
 
 const loginMerchantType =
   sessionStorage.getItem('login_merchant_type') || ''
+
+  if (nxgAcademyMobile &&
+      (loginMerchantType !== '아카데미' ||
+       !sessionStorage.getItem('login_merchant_id'))) {
+    location.replace('/merchant-app')
+    throw new Error('Academy login required')
+  }
 
 const isPgAdminPage =
   path.startsWith('/pg-admin')
@@ -288,29 +326,44 @@ function getMemberMenuHtml(activeMenu: string) {
 }
 
 function bindMemberMenuEvents() {
+    if (nxgAcademyMobile) {
+      document.querySelectorAll<HTMLTableElement>(
+        '.merchant-members-page > .admin-table'
+      ).forEach(table => {
+        const headers = Array.from(
+          table.querySelectorAll('thead th')
+        ).map(th => (th.textContent || '').trim())
+
+        table.querySelectorAll<HTMLTableCellElement>(
+          'tbody td'
+        ).forEach(cell => {
+          cell.dataset.nxgLabel = headers[cell.cellIndex] || ''
+        })
+      })
+    }
   document.querySelector('#merchant-home-tab')
     ?.addEventListener('click', () => {
-      location.href = '/merchant-admin'
+      location.href = nxgAcademyRoute('/merchant-admin')
     })
 
   document.querySelector('#merchant-member-tab')
     ?.addEventListener('click', () => {
-      location.href = '/merchant-members'
+      location.href = nxgAcademyRoute('/merchant-members')
     })
 
   document.querySelector('#merchant-billing-tab')
     ?.addEventListener('click', () => {
-      location.href = '/merchant-billings'
+      location.href = nxgAcademyRoute('/merchant-billings')
     })
 
   document.querySelector('#merchant-batch-tab')
     ?.addEventListener('click', () => {
-      location.href = '/merchant-batch'
+      location.href = nxgAcademyRoute('/merchant-batch')
     })
 
     document.querySelector('#merchant-payment-list-tab')
   ?.addEventListener('click', () => {
-    location.href = '/merchant-academy-payments'
+    location.href = nxgAcademyRoute('/merchant-academy-payments')
   })
 
     document.querySelector('#batch-dashboard-search-button')
@@ -349,8 +402,7 @@ function bindMemberMenuEvents() {
       endDate
     )
 
-    location.href =
-      '/merchant-admin?' +
+    location.href = nxgAcademyRoute('/merchant-admin') + '?' +
       params.toString()
   })
 }
@@ -33708,8 +33760,7 @@ const memberPageRows =
       )
     }
 
-    location.href =
-      '/merchant-members' +
+    location.href = nxgAcademyRoute('/merchant-members') +
       (
         params.toString()
           ? '?' + params.toString()
@@ -34518,8 +34569,7 @@ const billingPageRows =
       )
     }
 
-    location.href =
-      '/merchant-billings?' +
+    location.href = nxgAcademyRoute('/merchant-billings') + '?' +
       params.toString()
   })
 
@@ -35170,6 +35220,100 @@ return (
 
 
   bindMemberMenuEvents()
+
+  // NXG_ACADEMY_BULK_RECEIPT
+  let nxgReceiptQueue: HTMLButtonElement[] = []
+  let nxgReceiptIndex = -1
+
+  function nxgNextReceipt() {
+    document.getElementById('academy-receipt-modal')?.remove()
+
+    nxgReceiptIndex += 1
+
+    if (nxgReceiptIndex >= nxgReceiptQueue.length) {
+      nxgReceiptQueue = []
+      nxgReceiptIndex = -1
+
+      alert('선택한 영수증 공유 순서가 종료되었습니다. 실제 발송 여부를 확인해주세요.')
+      return
+    }
+
+    nxgReceiptQueue[nxgReceiptIndex].click()
+  }
+
+  if (nxgAcademyMobile) {
+    const receiptButtons = Array.from(
+      document.querySelectorAll<HTMLButtonElement>(
+        '.academy-receipt-link'
+      )
+    )
+
+    const entries: Array<{
+      check: HTMLInputElement,
+      button: HTMLButtonElement
+    }> = []
+
+    for (const button of receiptButtons) {
+      const row = button.closest('tr')
+      const cell = row?.cells[0]
+
+      if (!cell) continue
+
+      const check = document.createElement('input')
+      check.type = 'checkbox'
+      check.style.width = 'auto'
+      check.setAttribute('aria-label', '영수증 선택')
+
+      cell.prepend(check)
+      entries.push({ check, button })
+    }
+
+    const toolbar = document.createElement('div')
+    toolbar.style.cssText =
+      'display:flex;flex-wrap:wrap;align-items:center;' +
+      'gap:8px;margin:12px 0'
+
+    const all = document.createElement('input')
+    all.type = 'checkbox'
+    all.style.width = 'auto'
+
+    const label = document.createElement('label')
+    label.append(all, document.createTextNode(' 전체선택'))
+
+    all.onchange = () => {
+      entries.forEach(item => {
+        item.check.checked = all.checked
+      })
+    }
+
+    const send = document.createElement('button')
+    send.type = 'button'
+    send.textContent = '선택건 영수증 공유'
+    send.style.cssText =
+      'width:auto;margin:0;padding:12px;' +
+      'background:#174981;color:white;border-radius:8px'
+
+    send.onclick = () => {
+      const selected = entries
+        .filter(item => item.check.checked)
+        .map(item => item.button)
+
+      if (!selected.length) {
+        alert('공유할 영수증을 선택해주세요.')
+        return
+      }
+
+      nxgReceiptQueue = selected
+      nxgReceiptIndex = -1
+      nxgNextReceipt()
+    }
+
+    toolbar.append(label, send)
+
+    document.querySelector('.academy-payment-table')
+      ?.before(toolbar)
+  }
+
 
 
   bindAcademyPagination(
@@ -36160,6 +36304,74 @@ document
           receiptHtml
         )
 
+        // NXG_ACADEMY_RECEIPT_SHARE
+        if (nxgAcademyMobile) {
+          const modal = document.getElementById(
+            'academy-receipt-modal'
+          )
+
+          const box = modal?.querySelector<HTMLElement>(
+            '.receipt-box'
+          )
+
+          const actions = modal?.querySelector<HTMLElement>(
+            '.receipt-actions'
+          )
+
+          if (modal && box && actions) {
+            box.classList.add('merchant-mobile-receipt-box')
+            actions.classList.add('merchant-mobile-receipt-actions')
+
+            box.querySelectorAll('th').forEach(th => {
+              if (th.textContent?.trim() !== '카드번호') return
+
+              const cell = th.nextElementSibling
+              const digits = (cell?.textContent || '').replace(/\D/g, '')
+
+              if (cell && digits.length >= 4) {
+                cell.textContent = '****-' + digits.slice(-4)
+              }
+            })
+
+            const share = document.createElement('button')
+            share.id = 'merchant-mobile-receipt-share'
+            share.type = 'button'
+            share.textContent = '공유'
+            actions.prepend(share)
+
+            mountNxgReceiptShare(modal)
+
+            if (
+              nxgReceiptQueue.length > 0 &&
+              nxgReceiptQueue[nxgReceiptIndex]?.dataset.id ===
+                String(paymentId)
+            ) {
+              const progress = document.createElement('div')
+              progress.style.cssText =
+                'width:100%;font-size:13px;text-align:center'
+
+              progress.textContent =
+                '영수증 ' + (nxgReceiptIndex + 1) +
+                ' / ' + nxgReceiptQueue.length +
+                ' · 수신자 확인 후 공유'
+
+              const next = document.createElement('button')
+              next.type = 'button'
+              next.textContent =
+                nxgReceiptIndex + 1 < nxgReceiptQueue.length
+                  ? '다음 영수증'
+                  : '종료'
+
+              next.onclick = () => nxgNextReceipt()
+
+              actions.prepend(progress)
+              actions.append(next)
+            }
+
+          }
+        }
+
+
 
         document
           .querySelector(
@@ -36253,8 +36465,7 @@ if (memberKeyword) {
   )
 }
 
-      location.href =
-        '/merchant-academy-payments?' +
+      location.href = nxgAcademyRoute('/merchant-academy-payments') + '?' +
         params.toString()
     })
 
@@ -36496,6 +36707,24 @@ ${getMemberMenuHtml('batch')}
   `
 
   bindMemberMenuEvents()
+
+  // NXG ACADEMY MOBILE MANUAL
+  if (nxgAcademyMobile) {
+    const manual = document.createElement('button')
+    manual.type = 'button'
+    manual.textContent = '개별 수기결제'
+    manual.style.cssText =
+      'width:100%;padding:14px;margin:0 0 12px;' +
+      'background:#174981;color:#fff;border-radius:10px'
+
+    manual.onclick = () => {
+      location.href = '/merchant-app/card/manual'
+    }
+
+    document.querySelector('.academy-batch-tools')
+      ?.before(manual)
+  }
+
 
   bindAcademyPagination(
     'academy-batch',

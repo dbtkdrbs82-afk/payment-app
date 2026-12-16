@@ -503,7 +503,11 @@ html.nxg-season.nxg-season-sms:is([data-nxg-season="seollal"],[data-nxg-season="
         path === '/merchant-app' ||
         path.startsWith('/merchant-app/')
       ) {
-        import('/src/merchant-app.ts')
+        if (/^\/merchant-app\/academy\/(members|billings|batch|payments)$/.test(path)) {
+    import('/src/main.ts')
+  } else {
+    import('/src/merchant-app.ts')
+  }
       } else {
         import('/src/main.ts')
         
