@@ -20,6 +20,18 @@ async function receiptImage(modal: HTMLElement): Promise<File> {
     height: 'auto', maxHeight: 'none', overflow: 'visible', margin: '0',
     pointerEvents: 'none'
   })
+  const academy =
+    modal.id === 'academy-receipt-modal' &&
+    document.body.classList.contains('nxg-academy-mobile')
+
+  if (academy) {
+    copy.style.position = 'fixed'
+    copy.style.setProperty('width', width + 'px', 'important')
+    copy.style.setProperty('max-width', 'none', 'important')
+    copy.style.setProperty('max-height', 'none', 'important')
+    copy.style.setProperty('overflow', 'visible', 'important')
+  }
+
   document.body.appendChild(copy)
   try {
     const { default: html2canvas } = await (receiptImageModule ||= import('html2canvas').catch(error => {
@@ -33,8 +45,17 @@ async function receiptImage(modal: HTMLElement): Promise<File> {
       const canvas = await html2canvas(copy, {
         backgroundColor: '#ffffff', scale, width, height,
         logging: false, allowTaint: false, useCORS: false,
-        scrollX: 0, scrollY: 0, windowWidth: window.innerWidth,
-        windowHeight: Math.max(window.innerHeight, height + 32)
+        scrollX: academy ? window.scrollX : 0,
+        scrollY: academy ? window.scrollY : 0,
+        windowWidth: window.innerWidth,
+        windowHeight: academy
+          ? window.innerHeight
+          : Math.max(window.innerHeight, height + 32),
+        ignoreElements: element => academy && (
+          element.id === 'app' ||
+          element.id === 'academy-receipt-modal' ||
+          element.tagName === 'IFRAME'
+        )
       })
       const blob = await new Promise<Blob>((resolve, reject) => {
         canvas.toBlob(value => value ? resolve(value) : reject(new Error('이미지 생성 실패')), 'image/png')
