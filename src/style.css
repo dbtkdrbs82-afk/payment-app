@@ -14766,129 +14766,209 @@ height: 150px !important;
 }
 
 
+
 /* NXG ACADEMY MOBILE ONLY */
+
 body.nxg-academy-mobile {
   background: #f4f7fb;
+  margin: 0 !important;
 }
 
-.nxg-academy-mobile .merchant-members-page {
+body.nxg-academy-mobile #app {
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+}
+
+body.nxg-academy-mobile .merchant-members-page {
   width: 100% !important;
   max-width: 760px !important;
   min-width: 0 !important;
   margin: 0 auto !important;
-  padding: 14px !important;
+  padding: 12px !important;
   box-sizing: border-box;
 }
 
-.nxg-academy-mobile .merchant-members-page h1 {
+body.nxg-academy-mobile .merchant-members-page h1 {
   font-size: 23px;
   color: #174981;
-  margin: 12px 0 18px;
+  margin: 10px 0 16px;
 }
 
-.nxg-academy-mobile .member-main-tabs {
+/* MENU */
+
+body.nxg-academy-mobile .member-main-tabs {
   display: grid !important;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  width: 100% !important;
+  gap: 6px !important;
+  margin: 0 0 16px !important;
 }
 
-.nxg-academy-mobile .member-main-tabs button {
+body.nxg-academy-mobile .member-main-tabs > button[id] {
   width: 100% !important;
   min-width: 0 !important;
+  max-width: none !important;
+  height: 44px !important;
   margin: 0 !important;
-  padding: 12px 4px;
-  font-size: 13px;
+  padding: 0 4px !important;
+  font-size: 13px !important;
+  box-sizing: border-box !important;
 }
 
-.nxg-academy-mobile .academy-member-search-row,
-.nxg-academy-mobile .billing-date-search,
-.nxg-academy-mobile .billing-button-group,
-.nxg-academy-mobile .academy-batch-tools {
-  display: flex !important;
-  flex-wrap: wrap !important;
-  gap: 8px;
-  max-width: 100% !important;
+/* SEARCH */
+
+body.nxg-academy-mobile .academy-member-search-row,
+body.nxg-academy-mobile .billing-date-search,
+body.nxg-academy-mobile .billing-button-group,
+body.nxg-academy-mobile .academy-batch-tools {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  gap: 8px !important;
+  padding: 8px !important;
+  box-sizing: border-box !important;
 }
 
-.nxg-academy-mobile .academy-member-search-row input {
-  flex: 1 1 100%;
-  min-width: 0;
+body.nxg-academy-mobile .billing-date-search > span {
+  display: none !important;
 }
 
-.nxg-academy-mobile .merchant-members-page > .admin-table {
-  display: block;
+body.nxg-academy-mobile .academy-member-search-row > input,
+body.nxg-academy-mobile .billing-date-search > input[type="text"] {
+  grid-column: 1 / -1;
+}
+
+body.nxg-academy-mobile .academy-member-search-row > *,
+body.nxg-academy-mobile .billing-date-search > input,
+body.nxg-academy-mobile .billing-date-search > button,
+body.nxg-academy-mobile .billing-button-group > button,
+body.nxg-academy-mobile .academy-batch-tools > button,
+body.nxg-academy-mobile .academy-batch-tools > label {
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  margin: 0 !important;
+  box-sizing: border-box !important;
+}
+
+body.nxg-academy-mobile .academy-batch-tools {
+  grid-template-columns: minmax(0, 1fr) !important;
+}
+
+/* MOBILE LIST */
+
+body.nxg-academy-mobile .merchant-members-page > table.admin-table,
+body.nxg-academy-mobile .merchant-members-page > table.admin-table > tbody,
+body.nxg-academy-mobile .merchant-members-page > table.admin-table > tbody > tr {
+  display: block !important;
   width: 100% !important;
   min-width: 0 !important;
   max-width: 100% !important;
-  background: transparent;
+  height: auto !important;
+  box-sizing: border-box !important;
+  table-layout: auto !important;
 }
 
-.nxg-academy-mobile .merchant-members-page > .admin-table thead {
-  display: none;
+body.nxg-academy-mobile .merchant-members-page > table.admin-table {
+  margin: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  overflow: visible !important;
 }
 
-.nxg-academy-mobile .merchant-members-page > .admin-table thead:has(input[type="checkbox"]) {
-  display: block;
+body.nxg-academy-mobile .merchant-members-page > table.admin-table > thead {
+  display: none !important;
 }
 
-.nxg-academy-mobile .admin-table thead th:not(:has(input[type="checkbox"])) {
-  display: none;
+body.nxg-academy-mobile .merchant-members-page > table.admin-table > thead:has(input[type="checkbox"]) {
+  display: block !important;
+  width: 100% !important;
 }
 
-.nxg-academy-mobile .admin-table thead th:has(input[type="checkbox"]) {
-  width: auto !important;
+body.nxg-academy-mobile .merchant-members-page > table.admin-table > thead > tr {
+  display: block !important;
+  width: 100% !important;
+}
+
+body.nxg-academy-mobile .merchant-members-page > table.admin-table > thead th {
+  display: none !important;
+}
+
+body.nxg-academy-mobile .merchant-members-page > table.admin-table > thead th:has(input[type="checkbox"]) {
+  display: flex !important;
+  align-items: center;
+  gap: 6px;
+  width: 100% !important;
   min-width: 0 !important;
+  max-width: none !important;
+  height: auto !important;
+  border: 0 !important;
 }
 
-.nxg-academy-mobile .admin-table thead th:has(input[type="checkbox"])::after {
+body.nxg-academy-mobile .merchant-members-page > table.admin-table > thead th:has(input[type="checkbox"])::after {
   content: ' 전체선택';
 }
 
-.nxg-academy-mobile .merchant-members-page > .admin-table tbody {
-  display: block;
-  width: 100%;
+body.nxg-academy-mobile .merchant-members-page > table.admin-table > tbody > tr {
+  padding: 10px 14px !important;
+  margin: 10px 0 !important;
+  background: #ffffff !important;
+  border: 1px solid #dce4ee !important;
+  border-radius: 12px !important;
 }
 
-.nxg-academy-mobile .merchant-members-page > .admin-table tbody tr {
-  display: block;
-  margin: 10px 0;
-  padding: 10px 12px;
-  border: 1px solid #dce4ee;
-  border-radius: 12px;
-  background: white;
-}
-
-.nxg-academy-mobile .merchant-members-page > .admin-table tbody td {
+body.nxg-academy-mobile .merchant-members-page > table.admin-table > tbody > tr > td:nth-child(n) {
   display: flex !important;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  align-items: center !important;
+  justify-content: space-between !important;
   width: 100% !important;
   min-width: 0 !important;
+  max-width: none !important;
   height: auto !important;
-  padding: 8px 0 !important;
+  min-height: 34px !important;
+  gap: 10px !important;
+  padding: 7px 0 !important;
+  margin: 0 !important;
+  border: 0 !important;
+  border-bottom: 1px solid #edf0f4 !important;
   white-space: normal !important;
-  overflow-wrap: anywhere;
-  text-align: right;
-  box-sizing: border-box;
+  overflow: visible !important;
+  overflow-wrap: anywhere !important;
+  text-align: right !important;
+  font-size: 13px !important;
+  box-sizing: border-box !important;
 }
 
-.nxg-academy-mobile td[data-nxg-label]:not([data-nxg-label=""])::before {
+body.nxg-academy-mobile td[data-nxg-label]:not([data-nxg-label=""])::before {
   content: attr(data-nxg-label);
-  flex: 0 0 85px;
+  flex: 0 0 76px;
+  text-align: left;
   color: #64748b;
   font-weight: 600;
-  text-align: left;
 }
 
-.nxg-academy-mobile .member-modal-box,
-.nxg-academy-mobile .modal-box,
-.nxg-academy-mobile .cancel-box,
-.nxg-academy-mobile .receipt-box {
+body.nxg-academy-mobile .admin-table td button {
+  max-width: 100% !important;
+  min-width: 0 !important;
+  margin: 0 !important;
+  font-size: 12px !important;
+}
+
+body.nxg-academy-mobile .member-modal-box,
+body.nxg-academy-mobile .modal-box,
+body.nxg-academy-mobile .cancel-box,
+body.nxg-academy-mobile .receipt-box {
   width: calc(100vw - 28px) !important;
   min-width: 0 !important;
   max-width: 480px !important;
   max-height: 88vh;
   overflow-y: auto;
   box-sizing: border-box;
+}
+
+body.nxg-academy-mobile .academy-batch-preview-table-wrap {
+  max-width: 100% !important;
+  overflow-x: auto !important;
 }
