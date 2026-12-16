@@ -21053,13 +21053,13 @@ function renderAcademyMobileSms() {
         return ''
       }
 
-      return '[NXG PICK]\\n' +
-        merchantName + ' 결제요청\\n' +
-        input('.sms-name').value + '\\n' +
-        input('.sms-product').value + '\\n' +
+      return '[NXG PICK]\n' +
+        merchantName + ' 결제요청\n' +
+        input('.sms-name').value + '\n' +
+        input('.sms-product').value + '\n' +
         '결제금액: ' +
         Number(input('.sms-amount').value).toLocaleString() +
-        '원\\n\\n' + row.dataset.link
+        '원\n\n' + row.dataset.link
     }
 
     share.onclick = async () => {
@@ -21241,7 +21241,7 @@ function renderAcademyMobileSms() {
           addRow(
             String(member.member_name || ''),
             String(member.phone || ''),
-            '수강료',
+            '결제요청',
             String(member.monthly_fee || '')
           )
         })
@@ -21263,7 +21263,11 @@ function renderAcademyMobileSms() {
       .map(row => row as HTMLElement)
       .filter(row =>
         row.querySelector<HTMLInputElement>('.sms-check')?.checked &&
-        !row.dataset.link
+        !row.dataset.link &&
+        ['.sms-name', '.sms-phone', '.sms-product', '.sms-amount']
+          .some(selector =>
+            !!row.querySelector<HTMLInputElement>(selector)?.value.trim()
+          )
       )
 
     if (!targets.length) {
