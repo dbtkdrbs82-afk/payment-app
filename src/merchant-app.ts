@@ -20965,6 +20965,7 @@ function nxgAcademyMobileMenu(active: string) {
     ).join('') + '</nav>'
 }
 
+
 function renderAcademyMobileSms() {
   const merchantId = Number(
     sessionStorage.getItem('login_merchant_id') || 0
@@ -20978,409 +20979,280 @@ function renderAcademyMobileSms() {
   const merchantName =
     sessionStorage.getItem('login_merchant_name') || '가맹점'
 
-  app.innerHTML = `
-    <div class="merchant-mobile-home">
-      
-      <main class="merchant-mobile-content"
-        style="width:100%!important;max-width:760px!important;margin:0 auto!important;padding:12px!important;">
-        <h1 style="font-size:23px;color:#174981;margin:10px 0 16px;">
-          SMS결제
-        </h1>
-        ${nxgAcademyMobileMenu("sms")}
+  app.innerHTML = [
+    '<div class="merchant-mobile-home">',
+    '<main class="merchant-mobile-content" style="width:100%!important;max-width:760px!important;margin:0 auto!important;padding:12px!important">',
+    '<h1 style="font-size:23px;color:#174981;margin:10px 0 16px">SMS결제</h1>',
+    nxgAcademyMobileMenu('sms'),
 
+    '<div class="merchant-mobile-manual-card">',
 
-        <div class="merchant-mobile-manual-card">
-          <div class="merchant-mobile-btn-row">
-            <button id="academy-sms-template"
-              class="merchant-mobile-btn-secondary">엑셀 양식</button>
-            <button id="academy-sms-upload"
-              class="merchant-mobile-btn-secondary">엑셀 불러오기</button>
-          </div>
+    '<button id="academy-sms-member" class="merchant-mobile-btn-secondary" style="width:100%;margin-bottom:12px">등록회원 선택</button>',
 
-          <input id="academy-sms-file"
-            type="file" accept=".xlsx,.xls" hidden>
+    '<div id="academy-sms-members"></div>',
 
-          <div class="merchant-mobile-btn-row">
-            <button id="academy-sms-member"
-              class="merchant-mobile-btn-secondary">등록회원 선택</button>
-            <button id="academy-sms-add"
-              class="merchant-mobile-btn-secondary">수동 추가</button>
-          </div>
+    '<div style="display:grid;gap:8px">',
+    '<input id="academy-sms-name" placeholder="고객명 (선택)">',
+    '<input id="academy-sms-phone" type="tel" placeholder="연락처 (선택)">',
+    '<input id="academy-sms-product" placeholder="상품명">',
+    '<input id="academy-sms-amount" type="number" inputmode="numeric" min="100" step="1" placeholder="결제금액">',
+    '</div>',
 
-          <div id="academy-sms-members"></div>
+    '<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:16px">',
+    '<button id="academy-sms-send" class="merchant-mobile-btn-primary" style="width:100%;background:#174981;color:white">문자발송</button>',
+    '<button id="academy-sms-share" class="merchant-mobile-btn-secondary" style="width:100%;background:#FEE500;color:#191919">카카오톡 공유</button>',
+    '</div>',
 
-          <label style="display:flex;align-items:center;gap:8px">
-            <input id="academy-sms-all" type="checkbox"
-              style="width:auto" checked>
-            전체선택
-          </label>
+    '<button id="academy-sms-copy" class="merchant-mobile-btn-secondary" style="width:100%;margin-top:8px">결제링크 복사</button>',
 
-          <div id="academy-sms-rows"></div>
+    '<p id="academy-sms-status" style="font-size:13px;color:#174981"></p>',
+    '<p style="font-size:12px;color:#64748b">결제링크는 당일 유효합니다.</p>',
 
-          <button id="academy-sms-prepare"
-            class="merchant-mobile-btn-primary">
-            선택건 결제링크 준비
-          </button>
+    '</div></main></div>'
+  ].join('')
 
-          <p style="font-size:12px;color:#64748b">
-            고객별 링크를 준비한 후 문자 또는 카카오톡으로 공유하세요.
-            결제링크는 당일 유효합니다.
-          </p>
-        </div>
-      </main>
-    </div>
-  `
+  const input = (id: string) =>
+    document.getElementById(id) as HTMLInputElement
 
-  const rows = document.querySelector<HTMLElement>(
-    '#academy-sms-rows'
+  const name = input('academy-sms-name')
+  const phone = input('academy-sms-phone')
+  const product = input('academy-sms-product')
+  const amount = input('academy-sms-amount')
+
+  const memberButton = document.getElementById(
+    'academy-sms-member'
+  ) as HTMLButtonElement
+
+  const send = document.getElementById(
+    'academy-sms-send'
+  ) as HTMLButtonElement
+
+  const share = document.getElementById(
+    'academy-sms-share'
+  ) as HTMLButtonElement
+
+  const copy = document.getElementById(
+    'academy-sms-copy'
+  ) as HTMLButtonElement
+
+  const status = document.getElementById(
+    'academy-sms-status'
   )!
 
-  let preparing = false
+  let busy = false
+  let paymentLink = ''
+  let expiresAt = ''
+  let savedKey = ''
 
-  function addRow(
-    name = '', phone = '', product = '', amount = ''
-  ) {
-    const row = document.createElement('div')
+  memberButton.onclick = async () => {
+    if (busy) return
 
-    row.style.cssText =
-      'padding:12px;margin:12px 0;border:1px solid #dce4ee;border-radius:12px'
-
-    row.innerHTML = `
-      <label>
-        <input class="sms-check" type="checkbox"
-          style="width:auto" checked> 선택
-      </label>
-      <input class="sms-name" placeholder="고객명">
-      <input class="sms-phone" type="tel"
-        placeholder="연락처 (선택)">
-      <input class="sms-product" placeholder="상품명">
-      <input class="sms-amount" type="number"
-        inputmode="numeric" min="100" placeholder="결제금액">
-      <p class="sms-state" style="font-size:13px">링크 미준비</p>
-      <div class="merchant-mobile-btn-row">
-        <button class="sms-share merchant-mobile-btn-primary"
-          disabled>문자 / 카카오톡</button>
-        <button class="sms-copy merchant-mobile-btn-secondary"
-          disabled>복사</button>
-        <button class="sms-remove merchant-mobile-btn-secondary">삭제</button>
-      </div>
-    `
-
-    const input = (selector: string) =>
-      row.querySelector<HTMLInputElement>(selector)!
-
-    input('.sms-name').value = name
-    input('.sms-phone').value = phone
-    input('.sms-product').value = product
-    input('.sms-amount').value = amount
-
-    const share = row.querySelector<HTMLButtonElement>('.sms-share')!
-    const copy = row.querySelector<HTMLButtonElement>('.sms-copy')!
-    const state = row.querySelector<HTMLElement>('.sms-state')!
-    const remove = row.querySelector<HTMLButtonElement>('.sms-remove')!
-
-    function getMessage() {
-      if (!row.dataset.link ||
-          Date.now() >= Date.parse(row.dataset.expires || '')) {
-        alert('유효한 결제링크가 없습니다.')
-        return ''
-      }
-
-      return '[NXG PICK]\n' +
-        merchantName + ' 결제요청\n' +
-        input('.sms-name').value + '\n' +
-        input('.sms-product').value + '\n' +
-        '결제금액: ' +
-        Number(input('.sms-amount').value).toLocaleString() +
-        '원\n\n' + row.dataset.link
-    }
-
-    share.onclick = async () => {
-      const message = getMessage()
-      if (!message) return
-
-      if (!navigator.share) {
-        alert('공유를 지원하지 않는 브라우저입니다. 복사를 이용해주세요.')
-        return
-      }
-
-      try {
-        await navigator.share({ text: message })
-        state.textContent = '공유 요청됨 (실제 발송 여부 확인 필요)'
-      } catch (error) {
-        if ((error as Error).name !== 'AbortError') {
-          alert('공유 실패. 복사를 이용해주세요.')
-        }
-      }
-    }
-
-    copy.onclick = async () => {
-      const message = getMessage()
-      if (!message) return
-
-      try {
-        await navigator.clipboard.writeText(message)
-        alert('결제요청 문구가 복사되었습니다.')
-      } catch {
-        alert('복사에 실패했습니다.')
-      }
-    }
-
-    remove.onclick = () => {
-      if (preparing) return
-      if (row.dataset.link &&
-          !confirm('목록에서 삭제해도 기존 결제링크는 당일 유효합니다. 삭제할까요?')) {
-        return
-      }
-      row.remove()
-    }
-
-    rows.appendChild(row)
-  }
-
-  
-
-  document.getElementById('academy-sms-add')!.onclick = () => {
-    if (!preparing) addRow()
-  }
-
-  const all = document.querySelector<HTMLInputElement>(
-    '#academy-sms-all'
-  )!
-
-  all.onchange = () => {
-    rows.querySelectorAll<HTMLInputElement>('.sms-check')
-      .forEach(check => { check.checked = all.checked })
-  }
-
-  document.getElementById('academy-sms-template')!.onclick = async () => {
-    const XLSX = await import('xlsx')
-
-    const sheet = XLSX.utils.aoa_to_sheet([
-      ['고객명', '연락처', '상품명', '결제금액']
-    ])
-
-    const book = XLSX.utils.book_new()
-    XLSX.utils.book_append_sheet(book, sheet, 'SMS결제')
-    XLSX.writeFile(book, 'NXG_SMS_결제양식.xlsx')
-  }
-
-  const fileInput = document.querySelector<HTMLInputElement>(
-    '#academy-sms-file'
-  )!
-
-  document.getElementById('academy-sms-upload')!.onclick = () => {
-    if (!preparing) fileInput.click()
-  }
-
-  fileInput.onchange = async () => {
-    const selected = fileInput.files?.[0]
-    if (!selected || preparing) return
-
-    try {
-      const XLSX = await import('xlsx')
-
-      const book = XLSX.read(await selected.arrayBuffer(), {
-        type: 'array'
-      })
-
-      const data = XLSX.utils.sheet_to_json<Record<string, any>>(
-        book.Sheets[book.SheetNames[0]],
-        { defval: '', raw: false }
-      )
-
-      for (const item of data) {
-        if (!item['고객명'] && !item['결제금액']) continue
-
-        addRow(
-          String(item['고객명'] || ''),
-          String(item['연락처'] || ''),
-          String(item['상품명'] || ''),
-          (() => {
-            const value = String(item['결제금액'] ?? '').trim()
-            if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\s*원)?$/.test(value)) {
-              return ''
-            }
-            const amount = Number(value.replace(/[,원\s]/g, ''))
-            return Number.isSafeInteger(amount) && amount >= 100
-              ? String(amount)
-              : ''
-          })()
-        )
-      }
-    } catch {
-      alert('엑셀 파일을 확인해주세요.')
-    } finally {
-      fileInput.value = ''
-    }
-  }
-
-  document.getElementById('academy-sms-member')!.onclick = async () => {
-    if (preparing) return
-
-    const panel = document.getElementById('academy-sms-members')!
+    const panel = document.getElementById(
+      'academy-sms-members'
+    )!
 
     if (panel.childElementCount) {
       panel.replaceChildren()
       return
     }
 
-    const { data, error } = await supabase
-      .from('members')
-      .select('member_name,phone,monthly_fee')
-      .eq('merchant_id', merchantId)
-      .order('member_name')
+    memberButton.disabled = true
 
-    if (error) {
-      alert('회원 조회 실패')
-      return
+    try {
+      const { data, error } = await supabase
+        .from('members')
+        .select('member_name,phone,monthly_fee')
+        .eq('merchant_id', merchantId)
+        .order('member_name')
+
+      if (error) {
+        throw new Error('회원 조회 실패')
+      }
+
+      if (!data?.length) {
+        alert('등록된 회원이 없습니다.')
+        return
+      }
+
+      const select = document.createElement('select')
+      select.style.cssText =
+        'width:100%;padding:12px;margin-bottom:12px'
+
+      select.add(new Option('회원을 선택해주세요', ''))
+
+      data.forEach((member, index) => {
+        select.add(new Option(
+          String(member.member_name || '') + ' / ' +
+          String(member.phone || ''),
+          String(index)
+        ))
+      })
+
+      select.onchange = () => {
+        if (busy || select.value === '') return
+
+        const member = data[Number(select.value)]
+        if (!member) return
+
+        name.value = String(member.member_name || '')
+        phone.value = String(member.phone || '')
+        product.value = '결제요청'
+        amount.value = String(member.monthly_fee || '')
+
+        panel.replaceChildren()
+      }
+
+      panel.append(select)
+
+    } catch (error) {
+      alert((error as Error).message)
+    } finally {
+      memberButton.disabled = false
     }
-
-    panel.replaceChildren()
-
-    const choices: Array<{
-      check: HTMLInputElement,
-      member: any
-    }> = []
-
-    for (const member of data || []) {
-      const label = document.createElement('label')
-      label.style.cssText = 'display:flex;gap:8px;align-items:center'
-
-      const check = document.createElement('input')
-      check.type = 'checkbox'
-      check.style.width = 'auto'
-
-      label.append(check, document.createTextNode(
-        String(member.member_name || '') + ' / ' +
-        Number(member.monthly_fee || 0).toLocaleString() + '원'
-      ))
-
-      panel.append(label)
-      choices.push({ check, member })
-    }
-
-    const add = document.createElement('button')
-    add.textContent = '선택회원 추가'
-    add.className = 'merchant-mobile-btn-primary'
-
-    add.onclick = () => {
-      if (preparing) return
-
-      choices.filter(item => item.check.checked)
-        .forEach(({ member }) => {
-          addRow(
-            String(member.member_name || ''),
-            String(member.phone || ''),
-            '결제요청',
-            String(member.monthly_fee || '')
-          )
-        })
-
-      panel.replaceChildren()
-    }
-
-    panel.append(add)
   }
 
-  const prepare = document.querySelector<HTMLButtonElement>(
-    '#academy-sms-prepare'
-  )!
+  async function dispatch(
+    mode: 'sms' | 'share' | 'copy'
+  ) {
+    if (busy) return
 
-  prepare.onclick = async () => {
-    if (preparing) return
+    const goods = product.value.trim()
+    const price = Number(amount.value)
 
-    const targets = Array.from(rows.children)
-      .map(row => row as HTMLElement)
-      .filter(row =>
-        row.querySelector<HTMLInputElement>('.sms-check')?.checked &&
-        !row.dataset.link &&
-        ['.sms-name', '.sms-phone', '.sms-product', '.sms-amount']
-          .some(selector =>
-            !!row.querySelector<HTMLInputElement>(selector)?.value.trim()
-          )
-      )
+    const recipient =
+      phone.value.trim().replace(/[\s()-]/g, '')
 
-    if (!targets.length) {
-      alert('링크를 생성할 고객을 선택해주세요.')
-      return
-    }
-
-    const requests = targets.map(row => ({
-      row,
-      productName:
-        row.querySelector<HTMLInputElement>('.sms-product')!.value.trim(),
-      amount:
-        Number(row.querySelector<HTMLInputElement>('.sms-amount')!.value)
-    }))
-
-    if (requests.some(item =>
-        !item.productName || item.productName.length > 100 ||
-        !Number.isSafeInteger(item.amount) || item.amount < 100)) {
+    if (
+      !goods || goods.length > 100 ||
+      !Number.isSafeInteger(price) || price < 100
+    ) {
       alert('상품명과 결제금액을 확인해주세요.')
       return
     }
 
-    if (!confirm(requests.length + '명의 결제링크를 생성할까요?')) return
-
-    preparing = true
-    prepare.disabled = true
-
-    for (const item of requests) {
-      item.row.querySelectorAll<HTMLInputElement>('input')
-        .forEach(input => { input.disabled = true })
+    if (
+      mode === 'sms' && recipient &&
+      !/^\+?\d{7,15}$/.test(recipient)
+    ) {
+      alert('연락처를 확인해주세요.')
+      return
     }
 
-    try {
-      for (const item of requests) {
-        const row = item.row
-        const state = row.querySelector<HTMLElement>('.sms-state')!
+    const key = JSON.stringify([
+      name.value.trim(), recipient, goods, price
+    ])
 
-        try {
-          const response = await fetch('/api/sms-payment-create', {
+    busy = true
+
+    const controls = [
+      name, phone, product, amount,
+      memberButton, send, share, copy
+    ]
+
+    controls.forEach(item => {
+      item.disabled = true
+    })
+
+    try {
+      if (
+        !paymentLink ||
+        savedKey !== key ||
+        !(Date.now() < Date.parse(expiresAt))
+      ) {
+        status.textContent = '결제링크 생성 중...'
+
+        const response = await fetch(
+          '/api/sms-payment-create',
+          {
             method: 'POST',
             credentials: 'include',
             headers: {
               'Content-Type': 'application/json'
             },
             body: JSON.stringify({
-              productName: item.productName,
-              amount: item.amount
+              productName: goods,
+              amount: price
             })
-          })
-
-          const result = await response.json()
-
-          if (!response.ok || !result.success ||
-              !result.paymentLink || !result.expiresAt) {
-            throw new Error(result.message || '링크 생성 실패')
           }
+        )
 
-          row.dataset.link = result.paymentLink
-          row.dataset.expires = result.expiresAt
+        const result = await response.json()
 
-          state.textContent = '링크 준비 완료'
+        if (
+          !response.ok || !result.success ||
+          !result.paymentLink ||
+          !(Date.now() < Date.parse(result.expiresAt))
+        ) {
+          throw new Error(
+            result.message || '결제링크 생성 실패'
+          )
+        }
 
-          row.querySelector<HTMLButtonElement>('.sms-share')!.disabled = false
-          row.querySelector<HTMLButtonElement>('.sms-copy')!.disabled = false
+        paymentLink = result.paymentLink
+        expiresAt = result.expiresAt
+        savedKey = key
+      }
 
+      const message = [
+        '[NXG PICK]',
+        merchantName + ' 결제요청',
+        name.value.trim(),
+        goods,
+        '결제금액: ' + price.toLocaleString() + '원',
+        '',
+        paymentLink
+      ].join('\n')
+
+      status.textContent = ''
+
+      if (mode === 'sms') {
+        const ios =
+          /iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+          (navigator.platform === 'MacIntel' &&
+           navigator.maxTouchPoints > 1)
+
+        window.location.href =
+          'sms:' + recipient +
+          (ios ? '&body=' : '?body=') +
+          encodeURIComponent(message)
+
+      } else if (mode === 'share') {
+        if (!navigator.share) {
+          alert('공유를 지원하지 않는 브라우저입니다. 링크 복사를 이용해주세요.')
+          return
+        }
+
+        try {
+          await navigator.share({ text: message })
         } catch (error) {
-          state.textContent = '생성 실패: ' + (error as Error).message
-        } finally {
-          row.querySelectorAll<HTMLInputElement>('input')
-            .forEach(input => {
-              input.disabled = !!row.dataset.link &&
-                input.type !== 'checkbox'
-            })
+          if ((error as Error).name !== 'AbortError') {
+            status.textContent =
+              '결제링크 생성 완료. 카카오톡 공유 버튼을 다시 눌러주세요.'
+          }
+        }
+
+      } else {
+        try {
+          await navigator.clipboard.writeText(paymentLink)
+          alert('결제링크가 복사되었습니다.')
+        } catch {
+          window.prompt('결제링크를 복사해주세요.', paymentLink)
         }
       }
+
+    } catch (error) {
+      status.textContent = (error as Error).message
     } finally {
-      preparing = false
-      prepare.disabled = false
+      busy = false
+      controls.forEach(item => {
+        item.disabled = false
+      })
     }
   }
 
-  addRow()
+  send.onclick = () => { void dispatch('sms') }
+  share.onclick = () => { void dispatch('share') }
+  copy.onclick = () => { void dispatch('copy') }
 }
 
 function renderMerchantSmsCard() {
