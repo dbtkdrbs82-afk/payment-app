@@ -290,7 +290,9 @@ export default async function handler(
                   priority: 'HIGH',
                   ttl: '300s',
                   notification: {
+                    channel_id: 'nxg_orders_high',
                     sound: 'default',
+                    default_vibrate_timings: true,
                     tag: 'nxg-order-' + orderId,
                     visibility: 'PRIVATE'
                   }
