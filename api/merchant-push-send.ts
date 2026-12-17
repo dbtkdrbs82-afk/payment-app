@@ -119,7 +119,7 @@ export default async function handler(
 
     const orderResult = await db
       .from('orders')
-      .select('id,merchant_id,payment_status,payment_key,pg_order_id,created_at')
+      .select('id,merchant_id,payment_status,payment_key,pg_order_id,created_at,total_amount')
       .eq('id', orderId)
       .maybeSingle()
 
@@ -201,6 +201,13 @@ export default async function handler(
       })
     }
 
+    const amount = Number(order.total_amount);
+
+    const notificationBody =
+      Number.isSafeInteger(amount) && amount > 0
+        ? amount.toLocaleString('ko-KR') + '원 결제완료'
+        : '새 주문이 접수되었습니다.';
+
     const devices = await db
       .from('merchant_push_devices')
       .select('installation_id,fcm_token')
@@ -272,7 +279,7 @@ export default async function handler(
                 token: device.fcm_token,
                 notification: {
                   title: 'NXG PICK',
-                  body: '새 주문이 접수되었습니다.'
+                  body: notificationBody
                 },
                 data: {
                   type: 'new_order',
