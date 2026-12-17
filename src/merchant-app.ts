@@ -3032,6 +3032,13 @@ try {
 
 let merchantOrdersAutoRefreshTimer: number | null = null
 
+let merchantOrderVoiceState: {
+  merchantId: number
+  orderMessage: string
+  callMessage: string
+  revision: number
+} | null = null
+
 async function renderMerchantOrders(latestRows?: any[]): Promise<{ enabled: boolean; orderMessage: string } | undefined> {
 
   if (merchantOrdersAutoRefreshTimer !== null) {
@@ -3704,21 +3711,42 @@ const orderVoiceKey = isTableOrderOrders
   ? 'nxg_table_order_voice_' + merchantId
   : 'nxg_order_voice_' + merchantId
 
-let savedOrderMessage = '새 주문이 접수되었습니다.'
+
+if (!merchantOrderVoiceState ||
+    merchantOrderVoiceState.merchantId !== merchantId) {
+
+  merchantOrderVoiceState = {
+    merchantId,
+    orderMessage: '새 주문이 접수되었습니다.',
+    callMessage: '주문이 준비되었습니다.',
+    revision: 0
+  }
+}
+
+const voiceState = merchantOrderVoiceState
+let voiceSettingAvailable = false
 
 if (orderVoiceSupported) {
+  const revision = voiceState.revision
+
   const voiceResult = await supabase
     .from('merchants')
-    .select('order_message')
+    .select('order_message,call_message')
     .eq('id', merchantId)
     .maybeSingle()
 
-  if (!voiceResult.error) {
-    savedOrderMessage =
-      String(voiceResult.data?.order_message || '').trim() ||
-      savedOrderMessage
-  } else {
-    console.error('Order voice setting:', voiceResult.error)
+  if (!voiceResult.error && voiceResult.data) {
+    voiceSettingAvailable = true
+
+    if (voiceState.revision === revision) {
+      voiceState.orderMessage =
+        String(voiceResult.data.order_message || '').trim() ||
+        '새 주문이 접수되었습니다.'
+
+      voiceState.callMessage =
+        String(voiceResult.data.call_message || '').trim() ||
+        '주문이 준비되었습니다.'
+    }
   }
 }
 
@@ -3784,26 +3812,175 @@ if (orderVoiceSupported) {
     updateToggle()
 
     if (enabled) {
-      await preview(savedOrderMessage)
+      await preview(voiceState.orderMessage)
     } else if ('speechSynthesis' in window) {
       window.speechSynthesis.cancel()
     }
   })
 
-  makeButton('주문음성 듣기')
-    .addEventListener('click', () => {
-      void preview(savedOrderMessage)
-    })
 
-  if (!isTableOrderOrders) {
-    makeButton('호출음성 듣기')
-      .addEventListener('click', () => {
-        void preview(
-          '일 번 고객님 ' +
-          (merchantSetting?.call_message || '주문이 준비되었습니다.')
-        )
+  makeButton('⚙️ 음성 설정')
+    .addEventListener('click', () => {
+
+      if (!voiceSettingAvailable) {
+        alert('음성 설정을 불러오지 못했습니다.')
+        return
+      }
+
+      if (document.querySelector('#nxg-order-voice-dialog')) return
+
+      const dialog = document.createElement('dialog')
+      dialog.id = 'nxg-order-voice-dialog'
+
+      dialog.style.cssText =
+        'width:min(92vw,440px);max-height:85vh;overflow:auto;' +
+        'box-sizing:border-box;padding:20px;border:1px solid #ddd;' +
+        'border-radius:16px;background:#fff;color:#172b4d;'
+
+      dialog.innerHTML =
+        '<h2 style="margin:0 0 20px">음성 설정</h2>' +
+        '<label>신규 주문 안내 멘트</label>' +
+        '<textarea id="nxg-order-message" rows="3"></textarea>' +
+        '<button type="button" id="nxg-preview-order">🔊 주문음성 듣기</button>' +
+        (isTableOrderOrders ? '' :
+          '<label>고객호출 안내 멘트</label>' +
+          '<textarea id="nxg-call-message" rows="3"></textarea>' +
+          '<button type="button" id="nxg-preview-call">🔊 호출음성 듣기</button>'
+        ) +
+        '<div style="display:flex;gap:8px;margin-top:16px">' +
+        '<button type="button" id="nxg-voice-close">닫기</button>' +
+        '<button type="button" id="nxg-voice-save">설정 저장</button>' +
+        '</div>'
+
+      dialog.querySelectorAll('textarea').forEach(el => {
+        el.style.cssText =
+          'width:100%;box-sizing:border-box;padding:12px;' +
+          'margin:8px 0;border:1px solid #cbd5e1;' +
+          'border-radius:8px;font-size:16px;'
       })
-  }
+
+      dialog.querySelectorAll('button').forEach(el => {
+        el.style.cssText =
+          'width:100%;padding:12px;margin:0 0 14px;' +
+          'border:1px solid #d7e0eb;border-radius:8px;' +
+          'background:#f1f5f9;color:#174981;font-weight:700;'
+      })
+
+      const orderInput = dialog.querySelector<HTMLTextAreaElement>(
+        '#nxg-order-message'
+      )!
+
+      const callInput = dialog.querySelector<HTMLTextAreaElement>(
+        '#nxg-call-message'
+      )
+
+      const save = dialog.querySelector<HTMLButtonElement>(
+        '#nxg-voice-save'
+      )!
+
+      const close = dialog.querySelector<HTMLButtonElement>(
+        '#nxg-voice-close'
+      )!
+
+      orderInput.value = voiceState.orderMessage
+
+      if (callInput) {
+        callInput.value = voiceState.callMessage
+      }
+
+      save.style.background = '#174981'
+      save.style.color = '#fff'
+
+      dialog.querySelector('#nxg-preview-order')
+        ?.addEventListener('click', () => {
+          void preview(
+            orderInput.value.trim() ||
+            '새 주문이 접수되었습니다.'
+          )
+        })
+
+      dialog.querySelector('#nxg-preview-call')
+        ?.addEventListener('click', () => {
+          void preview(
+            '일 번 고객님 ' +
+            (callInput?.value.trim() ||
+             '주문이 준비되었습니다.')
+          )
+        })
+
+      close.addEventListener('click', () => dialog.close())
+
+      dialog.addEventListener('close', () => dialog.remove())
+
+      dialog.addEventListener('cancel', event => {
+        if (save.disabled) event.preventDefault()
+      })
+
+      save.addEventListener('click', async () => {
+
+        const activeMerchantId = Number(
+          sessionStorage.getItem('login_merchant_id') ||
+          localStorage.getItem('login_merchant_id')
+        )
+
+        if (activeMerchantId !== merchantId ||
+            location.pathname !== '/merchant-app/orders') {
+          dialog.close()
+          return
+        }
+
+        save.disabled = true
+        close.disabled = true
+
+        try {
+          const values: {
+            order_message: string
+            call_message?: string
+          } = {
+            order_message: orderInput.value.trim()
+          }
+
+          if (callInput) {
+            values.call_message = callInput.value.trim()
+          }
+
+          const result = await supabase
+            .from('merchants')
+            .update(values)
+            .eq('id', merchantId)
+            .select('order_message,call_message')
+            .maybeSingle()
+
+          if (result.error || !result.data) {
+            throw new Error(
+              result.error?.message || 'No saved row'
+            )
+          }
+
+          voiceState.revision += 1
+
+          voiceState.orderMessage =
+            result.data.order_message ||
+            '새 주문이 접수되었습니다.'
+
+          voiceState.callMessage =
+            result.data.call_message ||
+            '주문이 준비되었습니다.'
+
+          dialog.close()
+          alert('음성 설정이 저장되었습니다.')
+
+        } catch (error) {
+          alert('음성 설정 저장 실패: ' + String(error))
+        } finally {
+          save.disabled = false
+          close.disabled = false
+        }
+      })
+
+      document.body.appendChild(dialog)
+      dialog.showModal()
+    })
 
   document.querySelector('.merchant-mobile-page-title')
     ?.insertAdjacentElement('afterend', panel)
@@ -6044,8 +6221,9 @@ receiptButton?.addEventListener(
                   numberToKorean(orderNumber) +
                   ' 번 고객님 ' +
                   (
-                    merchantSetting
-                      ?.call_message ||
+                    (orderVoiceSupported
+                      ? voiceState.callMessage
+                      : merchantSetting?.call_message) ||
                     '주문이 준비되었습니다.'
                   )
   
@@ -6242,7 +6420,7 @@ receiptButton?.addEventListener(
 
   }
       
-    return { enabled: getOrderVoiceEnabled(), orderMessage: savedOrderMessage }
+    return { enabled: getOrderVoiceEnabled(), orderMessage: voiceState.orderMessage }
 
   }
 
