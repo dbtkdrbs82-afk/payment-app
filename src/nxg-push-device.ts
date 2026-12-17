@@ -143,6 +143,19 @@ export async function nxgStartPush(
 
     if (permission.receive !== 'granted') return
 
+    try {
+      await PushNotifications.createChannel({
+        id: 'nxg_orders_high',
+        name: 'NXG PICK 신규 주문',
+        description: '결제완료 및 신규 주문 알림',
+        importance: 4,
+        visibility: 0,
+        vibration: true
+      })
+    } catch {
+      console.warn('NXG notification channel setup failed')
+    }
+
     const merchantId = getMerchantId()
 
     let installationId =

@@ -26113,6 +26113,123 @@ if ((window as any).Capacitor?.isNativePlatform?.()) {
    모바일 앱 경로
 ========================================= */
 
+
+function nxgStartForegroundOrderWatch() {
+
+  if (
+    (window as any).Capacitor?.getPlatform?.() !== 'android' ||
+    !location.pathname.startsWith('/merchant-app/') ||
+    location.pathname === '/merchant-app/orders'
+  ) return;
+
+  const merchantId = Number(
+    sessionStorage.getItem('login_merchant_id') ||
+    localStorage.getItem('login_merchant_id')
+  );
+
+  const merchantType =
+    sessionStorage.getItem('login_merchant_type') ||
+    localStorage.getItem('login_merchant_type') || '';
+
+  if (
+    !merchantId ||
+    !['일반매장', '수기결제', '테이블오더'].includes(merchantType)
+  ) return;
+
+  let lastOrderId: number | null = null;
+  let checking = false;
+  let revision = 0;
+
+  document.addEventListener('visibilitychange', () => {
+    revision++;
+    lastOrderId = null;
+
+    if (document.visibilityState === 'visible') {
+      void checkOrders();
+    }
+  });
+
+  async function checkOrders() {
+
+    if (
+      checking ||
+      document.visibilityState !== 'visible'
+    ) return;
+
+    const currentMerchant = Number(
+      sessionStorage.getItem('login_merchant_id') ||
+      localStorage.getItem('login_merchant_id')
+    );
+
+    if (currentMerchant !== merchantId) return;
+
+    checking = true;
+
+    const activeRevision = revision;
+
+    try {
+
+      if (lastOrderId === null) {
+
+        const initial = await supabase
+          .from('orders')
+          .select('id')
+          .eq('merchant_id', merchantId)
+          .order('id', { ascending: false })
+          .limit(1);
+
+        if (!initial.error &&
+            activeRevision === revision &&
+            document.visibilityState === 'visible') {
+          lastOrderId = Number(initial.data?.[0]?.id || 0);
+        }
+
+        return;
+      }
+
+      const result = await supabase
+        .from('orders')
+        .select('id')
+        .eq('merchant_id', merchantId)
+        .eq('payment_status', '결제완료')
+        .gt('id', lastOrderId)
+        .order('id', { ascending: true })
+        .limit(100);
+
+      if (
+        result.error ||
+        activeRevision !== revision ||
+        document.visibilityState !== 'visible'
+      ) return;
+
+      for (const order of result.data || []) {
+
+        if (
+          activeRevision !== revision ||
+          document.visibilityState !== 'visible'
+        ) break;
+
+        const orderId = Number(order.id);
+
+        lastOrderId = orderId;
+
+        await nxgHandleNativeOrder(orderId);
+      }
+
+    } catch {
+      console.warn('NXG foreground order check failed');
+    } finally {
+      checking = false;
+    }
+  }
+
+  void checkOrders();
+
+  window.setInterval(checkOrders, 5000);
+}
+
+nxgStartForegroundOrderWatch();
+
 async function nxgHandleNativeOrder(orderId: number) {
 
   const merchantId = Number(
