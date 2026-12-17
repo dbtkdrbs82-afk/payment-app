@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "86421665805",
+    "project_id": "nxg-pick",
+    "storage_bucket": "nxg-pick.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:86421665805:android:74a6d5466b13ce06b4fd44",
+        "android_client_info": {
+          "package_name": "kr.co.nxgsoft.payment"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBcPv3Yc0fu5VbFe5uzWsonGqvcUBEVEW8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
