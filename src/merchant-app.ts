@@ -3032,7 +3032,7 @@ try {
 
 let merchantOrdersAutoRefreshTimer: number | null = null
 
-async function renderMerchantOrders(latestRows?: any[]) {
+async function renderMerchantOrders(latestRows?: any[]): Promise<{ enabled: boolean; orderMessage: string } | undefined> {
 
   if (merchantOrdersAutoRefreshTimer !== null) {
     window.clearInterval(merchantOrdersAutoRefreshTimer)
@@ -3261,68 +3261,7 @@ const endIso =
     `
   
     // 테이블오더 모바일 신규 주문 음성 설정
-const tableVoiceKey =
-'nxg_table_order_voice_' + merchantId
 
-if (isTableOrderOrders) {
-
-const titleBox = document.querySelector(
-  '.merchant-mobile-page-title'
-)
-
-const voiceButton = document.createElement('button')
-
-voiceButton.type = 'button'
-voiceButton.id = 'table-order-voice-toggle'
-
-voiceButton.style.cssText = `
-  width:100%;
-  padding:14px;
-  margin:8px 0 14px;
-  border:1px solid #d7e0eb;
-  border-radius:12px;
-  background:#174981;
-  color:#ffffff;
-  font-size:16px;
-  font-weight:800;
-  cursor:pointer;
-`
-
-const updateVoiceButton = () => {
-  const enabled =
-    localStorage.getItem(tableVoiceKey) === '1'
-
-  voiceButton.textContent =
-    enabled
-      ? '🔔 새 주문 음성 알림 ON'
-      : '🔕 새 주문 음성 알림 OFF'
-}
-
-updateVoiceButton()
-
-voiceButton.addEventListener('click', async () => {
-  const enabled = localStorage.getItem(tableVoiceKey) !== '1'
-  localStorage.setItem(tableVoiceKey, enabled ? '1' : '0')
-  updateVoiceButton()
-
-  if (enabled) {
-    try {
-      await nxgSpeak('주문 음성 알림이 켜졌습니다.')
-    } catch (speechError) {
-      console.error('Voice toggle TTS failed:', speechError)
-      alert('음성 안내를 재생할 수 없습니다.')
-    }
-  } else if ('speechSynthesis' in window) {
-    window.speechSynthesis.cancel()
-  }
-})
-
-titleBox?.insertAdjacentElement(
-  'afterend',
-  voiceButton
-)
-}
-  
     document
       .querySelector(
         '#mobile-order-home'
@@ -3756,6 +3695,120 @@ const pageOrders =
 
 const merchantSetting =
   merchantResult.data
+
+const orderVoiceSupported = [
+  '일반매장', '수기결제', '테이블오더'
+].includes(orderMerchantType)
+
+const orderVoiceKey = isTableOrderOrders
+  ? 'nxg_table_order_voice_' + merchantId
+  : 'nxg_order_voice_' + merchantId
+
+let savedOrderMessage = '새 주문이 접수되었습니다.'
+
+if (orderVoiceSupported) {
+  const voiceResult = await supabase
+    .from('merchants')
+    .select('order_message')
+    .eq('id', merchantId)
+    .maybeSingle()
+
+  if (!voiceResult.error) {
+    savedOrderMessage =
+      String(voiceResult.data?.order_message || '').trim() ||
+      savedOrderMessage
+  } else {
+    console.error('Order voice setting:', voiceResult.error)
+  }
+}
+
+const getOrderVoiceEnabled = () => {
+  if (!orderVoiceSupported) {
+    return merchantSetting?.voice_enabled === true
+  }
+
+  const local = localStorage.getItem(orderVoiceKey)
+
+  if (local !== null) return local === '1'
+
+  return isTableOrderOrders
+    ? false
+    : merchantSetting?.voice_enabled === true
+}
+
+if (orderVoiceSupported) {
+  const panel = document.createElement('div')
+  panel.style.cssText =
+    'display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 14px;'
+
+  const makeButton = (label: string) => {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.textContent = label
+    button.style.cssText =
+      'flex:1;padding:12px;border:1px solid #d7e0eb;' +
+      'border-radius:10px;font-weight:700;cursor:pointer;' +
+      'background:#fff;color:#174981;'
+    panel.appendChild(button)
+    return button
+  }
+
+  const preview = async (message: string) => {
+    try {
+      await nxgSpeak(message)
+    } catch (error) {
+      console.error('Voice preview failed:', error)
+      alert('음성 출력 실패: ' + String(error))
+    }
+  }
+
+  const toggle = makeButton('')
+
+  const updateToggle = () => {
+    const enabled = getOrderVoiceEnabled()
+
+    toggle.textContent = enabled
+      ? '🔔 음성 ON'
+      : '🔕 음성 OFF'
+
+    toggle.style.background = enabled ? '#174981' : '#64748b'
+    toggle.style.color = '#fff'
+  }
+
+  updateToggle()
+
+  toggle.addEventListener('click', async () => {
+    const enabled = !getOrderVoiceEnabled()
+
+    localStorage.setItem(orderVoiceKey, enabled ? '1' : '0')
+    updateToggle()
+
+    if (enabled) {
+      await preview(savedOrderMessage)
+    } else if ('speechSynthesis' in window) {
+      window.speechSynthesis.cancel()
+    }
+  })
+
+  makeButton('주문음성 듣기')
+    .addEventListener('click', () => {
+      void preview(savedOrderMessage)
+    })
+
+  if (!isTableOrderOrders) {
+    makeButton('호출음성 듣기')
+      .addEventListener('click', () => {
+        void preview(
+          '일 번 고객님 ' +
+          (merchantSetting?.call_message || '주문이 준비되었습니다.')
+        )
+      })
+  }
+
+  document.querySelector('.merchant-mobile-page-title')
+    ?.insertAdjacentElement('afterend', panel)
+}
+
 
   const {
     data: mobileHolidayData
@@ -5934,13 +5987,12 @@ receiptButton?.addEventListener(
             async () => {
   
               if (
-                merchantSetting
-                  ?.voice_enabled !== true
+                !getOrderVoiceEnabled()
               ) {
   
                 alert(
                   '음성 호출 사용이 꺼져 있습니다.\n' +
-                  'PC 매장 설정에서 음성 호출 사용을 확인해주세요.'
+                  '주문관리의 음성 ON/OFF 설정을 확인해주세요.'
                 )
   
                 return
@@ -6161,16 +6213,14 @@ receiptButton?.addEventListener(
 
               lastKnownOrderId = newestId
             
-              await renderMerchantOrders(latestRows)
+              const latestVoice = await renderMerchantOrders(latestRows)
 
               // 신규 주문일 때만 음성 안내
-              const voiceEnabled = isTableOrderOrders
-                ? localStorage.getItem(tableVoiceKey) === '1'
-                : merchantSetting?.voice_enabled === true
+              const voiceEnabled = latestVoice?.enabled === true
 
               if (newOrderArrived && voiceEnabled) {
   try {
-    await nxgSpeak('새 주문이 접수되었습니다.')
+    await nxgSpeak(latestVoice?.orderMessage || '새 주문이 접수되었습니다.')
   } catch (speechError) {
     console.error('New order TTS failed:', speechError)
   }
@@ -6192,6 +6242,8 @@ receiptButton?.addEventListener(
 
   }
       
+    return { enabled: getOrderVoiceEnabled(), orderMessage: savedOrderMessage }
+
   }
 
    
