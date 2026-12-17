@@ -396,9 +396,12 @@ const ordHp = onlyDigits(customerPhone)
 
 
       const candidateMonthlyLimit =
-        Number(
-          manualMid.monthly_limit ||
-          5000000
+        Math.min(
+          Number(
+            manualMid.monthly_limit ||
+            5000000
+          ),
+          4800000
         )
 
 
