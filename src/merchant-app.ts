@@ -1,4 +1,5 @@
 import { App as CapacitorApp } from '@capacitor/app';
+import { nxgStartPush, nxgStopPush, nxgPresentPushOrder } from './nxg-push-device'
 import { nxgCheckForAppUpdate } from './nxg-app-update'
 import { mountNxgMerchantNotices } from './nxg-notice-ui'
 import './merchant-app.css'
@@ -19,6 +20,7 @@ type NxgSecureBridge = {
 }
 
 async function nxgClearNativeSession(): Promise<void> {
+  await nxgStopPush(nxgCancelHeaders)
   if ((window as any).Capacitor?.isNativePlatform?.()) {
     await nxgSecureSession('clear')
   }
@@ -6396,7 +6398,23 @@ receiptButton?.addEventListener(
               // 신규 주문일 때만 음성 안내
               const voiceEnabled = latestVoice?.enabled === true
 
-              if (newOrderArrived && voiceEnabled) {
+              if (newOrderArrived &&
+                  (window as any).Capacitor?.getPlatform?.() === 'android') {
+
+                await nxgPresentPushOrder(
+                  merchantId,
+                  newestId,
+                  async () => {
+                    if (voiceEnabled) {
+                      await nxgSpeak(
+                        latestVoice?.orderMessage ||
+                        '새 주문이 접수되었습니다.'
+                      );
+                    }
+                  }
+                );
+
+              } else if (newOrderArrived && voiceEnabled) {
   try {
     await nxgSpeak(latestVoice?.orderMessage || '새 주문이 접수되었습니다.')
   } catch (speechError) {
@@ -26094,6 +26112,74 @@ if ((window as any).Capacitor?.isNativePlatform?.()) {
 /* =========================================
    모바일 앱 경로
 ========================================= */
+
+async function nxgHandleNativeOrder(orderId: number) {
+
+  const merchantId = Number(
+    sessionStorage.getItem('login_merchant_id') ||
+    localStorage.getItem('login_merchant_id')
+  );
+
+  const merchantType =
+    sessionStorage.getItem('login_merchant_type') ||
+    localStorage.getItem('login_merchant_type') || '';
+
+  if (!merchantId) return;
+
+  await nxgPresentPushOrder(
+    merchantId,
+    orderId,
+    async () => {
+
+      const tableOrder = merchantType === '테이블오더';
+
+      const voiceKey =
+        (tableOrder
+          ? 'nxg_table_order_voice_'
+          : 'nxg_order_voice_') + merchantId;
+
+      const local = localStorage.getItem(voiceKey);
+
+      if (local === '0' ||
+          (tableOrder && local === null)) return;
+
+      const result = await supabase
+        .from('merchants')
+        .select('voice_enabled,order_message')
+        .eq('id', merchantId)
+        .maybeSingle();
+
+      if (result.error) return;
+
+      const enabled = local === '1' ||
+        (local === null &&
+         result.data?.voice_enabled === true);
+
+      const currentMerchant = Number(
+        sessionStorage.getItem('login_merchant_id') ||
+        localStorage.getItem('login_merchant_id')
+      );
+
+      if (enabled && currentMerchant === merchantId &&
+          document.visibilityState === 'visible') {
+        await nxgSpeak(
+          result.data?.order_message ||
+          '새 주문이 접수되었습니다.'
+        );
+      }
+    }
+  );
+}
+
+if (
+    path === '/merchant-app' ||
+    path.startsWith('/merchant-app/')
+) {
+    void nxgStartPush(
+      nxgCancelHeaders,
+      nxgHandleNativeOrder
+    );
+}
 
 if (
     path === '/merchant-app/home'
