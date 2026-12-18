@@ -1,4 +1,5 @@
 import { mountNxgReceiptShare } from './nxg-receipt-share'
+import { nxgPickupOrderTail, nxgPrepareCustomerPickup, nxgEnableCustomerPickupPush, nxgNotifyCustomerPickup } from './nxg-customer-pickup'
 import { mountNxgAdminSchedules } from './nxg-admin-schedule-ui'
 import './style.css'
 import { mountNxgNoticeAdmin } from './nxg-notice-ui'
@@ -5024,8 +5025,8 @@ const successGuideHtml =
     font-weight:600;
   "
 >
-  호출 알림을 받으려면<br>
-  이 화면을 닫지 말고 유지해주세요.
+  <span id="nxg-pickup-guide">호출 알림을 받으려면<br>
+  이 화면을 닫지 말고 유지해주세요.</span>
 </p>
 
 ${
@@ -5493,6 +5494,15 @@ ${
         'click',
         async () => {
   
+          const pickupPushPromise = nxgEnableCustomerPickupPush(Number(merchantId), customerOrderId)
+          void pickupPushPromise.then(enabled => {
+            if (!enabled) return
+            const guide = document.getElementById('nxg-pickup-guide')
+            if (guide) {
+              guide.textContent = '알림 설정완료! 화면을 닫아도 픽업 알림을 받을 수 있습니다.'
+              guide.style.color = '#15803d'
+            }
+          })
           const AudioContextClass =
             window.AudioContext ||
             (
@@ -26757,6 +26767,8 @@ if (statusBox) {
   
     if (error) {
       alert('주문상태 변경 실패: ' + error.message)
+    } else if (Number(merchantId) === 42) {
+      void nxgNotifyCustomerPickup(Number(order.id))
     }
   }) 
   }
@@ -26827,6 +26839,8 @@ document.querySelectorAll('.admin-table .customer-call-button')
 
         if (error) {
           alert('주문상태 변경 실패: ' + error.message)
+        } else if (Number(merchantId) === 42) {
+          void nxgNotifyCustomerPickup(Number(orderId))
         }
       }
     })
@@ -44569,7 +44583,10 @@ const orderNo =
   ) +
   callNumber +
   '-' +
-  Date.now()
+  nxgPickupOrderTail(merchantId)
+
+    // Optional pickup claim; no PG request is made here.
+    await nxgPrepareCustomerPickup(merchantId, orderNo.replace(/[^a-zA-Z0-9]/g, ''))
 
     sessionStorage.setItem(
       'kiosk_call_number',

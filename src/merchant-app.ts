@@ -1,4 +1,5 @@
 import { App as CapacitorApp } from '@capacitor/app';
+import { nxgNotifyCustomerPickup } from './nxg-customer-pickup'
 import { nxgStartPush, nxgStopPush, nxgPresentPushOrder } from './nxg-push-device'
 import { nxgCheckForAppUpdate } from './nxg-app-update'
 import { mountNxgMerchantNotices } from './nxg-notice-ui'
@@ -6271,6 +6272,14 @@ receiptButton?.addEventListener(
               }
   
   
+              if (Number(merchantId) === 42) {
+                void (async () => {
+                  try {
+                    await nxgNotifyCustomerPickup(orderId, await nxgCancelHeaders(), Boolean((window as any).Capacitor?.isNativePlatform?.()))
+                  } catch { /* existing customer call remains successful */ }
+                })()
+              }
+
               button.textContent =
                 '호출완료'
   

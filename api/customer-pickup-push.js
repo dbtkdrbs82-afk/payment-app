@@ -1,0 +1,173 @@
+import { createClient } from '@supabase/supabase-js'
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
+import * as pushModule from 'web-push'
+
+const webPush = pushModule.default ?? pushModule
+// Pilot only: use the existing test merchant, not every production merchant.
+const PILOT = 42
+const ORIGIN = 'https://app.nxgsoft.co.kr'
+const NATIVE = ['https://localhost', 'http://localhost', 'capacitor://localhost']
+const hash = x => createHash('sha256').update(x).digest('hex')
+const same = (a,b) => { const x=Buffer.from(String(a)); const y=Buffer.from(String(b)); return x.length===y.length && timingSafeEqual(x,y) }
+const validOrder = x => /^(?:KORPAY|TOSS)[0-9]+[A-Z0-9]{13}$/.test(x) && x.length <= 64
+const validToken = x => /^[a-f0-9]{64}$/.test(x)
+const short = (x,n) => String(x??'').replace(/[\u0000-\u001f\u007f]/g,' ').trim().slice(0,n)
+function cleanSubscription(raw) {
+  if (!raw || typeof raw.endpoint !== 'string' || raw.endpoint.length > 2048) return null
+  try {
+    const u = new URL(raw.endpoint)
+    if (u.origin !== 'https://fcm.googleapis.com' || u.username || u.password || u.search || u.hash || !/^\/(?:fcm\/send|wp)\/[A-Za-z0-9_:\-]+$/.test(u.pathname)) return null
+    const p256dh = raw.keys?.p256dh, auth = raw.keys?.auth
+    if (typeof p256dh !== 'string' || typeof auth !== 'string' || !/^[A-Za-z0-9_-]{87}$/.test(p256dh) || !/^[A-Za-z0-9_-]{22}$/.test(auth)) return null
+    if (Buffer.from(p256dh,'base64url').length!==65 || Buffer.from(auth,'base64url').length!==16) return null
+    return {endpoint:u.href, keys:{p256dh,auth}}
+  } catch { return null }
+}
+function session(req) {
+  const secret = process.env.MERCHANT_SESSION_SECRET?.trim() || process.env.ADMIN_SESSION_SECRET?.trim() || ''
+  const cookie = String(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('nxg_merchant_session='))?.slice('nxg_merchant_session='.length) || ''
+  const bearer = String(req.headers.authorization||'').replace(/^Bearer\s+/i,'')
+  const token = bearer || cookie
+  if (!secret || token.length > 4096) return null
+  try {
+    const parts=token.split('.')
+    if(parts.length!==2 || !same(parts[1],createHmac('sha256',secret).update(parts[0]).digest('base64url'))) return null
+    const s=JSON.parse(Buffer.from(parts[0],'base64url').toString('utf8'))
+    if(Number(s.id)!==PILOT || !s.login_id || !Number.isFinite(Number(s.exp)) || Number(s.exp)<=Date.now()) return null
+    return s
+  } catch {return null}
+}
+function getKeys() {
+  const k=JSON.parse(process.env.NXG_CUSTOMER_PUSH_VAPID_JSON||'{}')
+  if(!/^[A-Za-z0-9_-]{87}$/.test(k.publicKey||'') || !/^[A-Za-z0-9_-]{43}$/.test(k.privateKey||'')) throw new Error('VAPID unavailable')
+  return k
+}
+const claims='customer_pickup_push_claims', subs='customer_pickup_push_subscriptions'
+async function activeClaim(db, pgOrderId) {
+  const r=await db.from(claims).select('*').eq('pg_order_id',pgOrderId).eq('merchant_id',PILOT).gt('expires_at',new Date().toISOString()).maybeSingle()
+  if(r.error) throw new Error('Claim lookup failed')
+  return r.data
+}
+async function paidOrder(db, pgOrderId, id) {
+  let q=db.from('orders').select('id,merchant_id,pg_order_id,order_no,call_number,items,total_amount,payment_status,order_status,last_called_at,created_at').eq('merchant_id',PILOT)
+  q=id ? q.eq('id',id) : q.eq('pg_order_id',pgOrderId)
+  const r=await q.maybeSingle()
+  if(r.error) throw new Error('Order lookup failed')
+  const o=r.data
+  if(!o || o.payment_status!=='결제완료' || !validOrder(String(o.pg_order_id||'')) || o.order_status==='취소완료') return null
+  const age=Date.now()-Date.parse(o.created_at)
+  if(!Number.isFinite(age)||age< -60000||age>86400000) return null
+  const p=await db.from('payments').select('id,amount').eq('merchant_id',PILOT).eq('order_id',o.pg_order_id).eq('status','paid').limit(2)
+  if(p.error) throw new Error('Payment lookup failed')
+  return p.data?.length===1 && Number(p.data[0].amount)===Number(o.total_amount) ? o : null
+}
+function viewSignature(pgOrderId) {
+  const secret=process.env.NXG_PUSH_WEBHOOK_SECRET||''
+  if(!secret) throw new Error('View key unavailable')
+  return createHmac('sha256',secret).update('customer-pickup-view-v1:'+pgOrderId).digest('hex')
+}
+async function deliver(db,claim) {
+  if(!claim?.ready_at || !claim.order_id) return {sent:0,failed:0}
+  const keys=getKeys()
+  const list=await db.from(subs).select('endpoint_hash,subscription').eq('order_id',claim.order_id).eq('status','pending').gt('expires_at',new Date().toISOString()).limit(3)
+  if(list.error) throw new Error('Subscription lookup failed')
+  const payload=JSON.stringify({title:short(claim.merchant_name,60)+' | 준비 완료',body:'주문번호 '+short(claim.order_no,20)+'번\n'+short(claim.item_summary,120)+'\n상품을 픽업해 주세요.',tag:'nxg-pickup-'+claim.order_id,url:'/customer-pickup/status.html#'+claim.pg_order_id+'.'+viewSignature(claim.pg_order_id)})
+  let sent=0,failed=0
+  for(const row of list.data||[]) {
+    const locked=await db.from(subs).update({status:'sending'}).eq('order_id',claim.order_id).eq('endpoint_hash',row.endpoint_hash).eq('status','pending').select('endpoint_hash')
+    if(locked.error || !locked.data?.length) continue
+    let ok=false
+    try {
+      const sub=cleanSubscription(row.subscription)
+      if(!sub) throw new Error('Invalid push endpoint')
+      await webPush.sendNotification(sub,payload,{TTL:600,urgency:'high',timeout:5000,vapidDetails:{subject:ORIGIN,publicKey:keys.publicKey,privateKey:keys.privateKey}})
+      ok=true
+    } catch { /* no sensitive endpoint or key in logs */ }
+    if(ok) sent++; else failed++
+    await db.from(subs).update({status:ok?'sent':'failed',sent_at:ok?new Date().toISOString():null}).eq('order_id',claim.order_id).eq('endpoint_hash',row.endpoint_hash)
+  }
+  return {sent,failed}
+}
+export default async function handler(req,res) {
+  res.setHeader('Cache-Control','no-store')
+  res.setHeader('Vary','Origin')
+  const origin=String(req.headers.origin||'')
+  const own='https://'+String(req.headers.host||'')
+  const native=NATIVE.includes(origin)
+  if(native) {
+    res.setHeader('Access-Control-Allow-Origin',origin)
+    res.setHeader('Access-Control-Allow-Methods','POST, OPTIONS')
+    res.setHeader('Access-Control-Allow-Headers','Authorization, Content-Type')
+    res.setHeader('Access-Control-Allow-Credentials','true')
+  }
+  if(req.method==='OPTIONS') return res.status(native?204:403).end()
+  const fail=(code)=>res.status(code).json({success:false})
+  if(req.method!=='POST') return fail(405)
+  if(origin && origin!==own && origin!==ORIGIN && !native) return fail(403)
+  if(process.env.VERCEL_ENV && process.env.VERCEL_ENV!=='production') return fail(403)
+  const base=process.env.SUPABASE_URL?.trim() || process.env.VITE_SUPABASE_URL?.trim() || ''
+  const service=process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() || ''
+  if(!base||!service) return fail(503)
+  try {
+    const b=req.body||{}, action=String(b.action||'')
+    const db=createClient(base,service,{auth:{persistSession:false,autoRefreshToken:false}})
+    const pg=String(b.pgOrderId||''), token=String(b.token||'')
+    const now=new Date().toISOString()
+    if(action==='prepare') {
+      if(native || Number(b.merchantId)!==PILOT || !validOrder(pg)||!validToken(token)) return fail(400)
+      getKeys()
+      const m=await db.from('merchants').select('id').eq('id',PILOT).eq('status','운영').in('merchant_type',['일반매장','수기결제']).maybeSingle()
+      if(m.error || !m.data) return fail(403)
+      // No overwrites, including after payment. The claim must precede checkout.
+      const old=await db.from('orders').select('id').eq('merchant_id',PILOT).eq('pg_order_id',pg).limit(1)
+      if(old.error||old.data?.length) return fail(409)
+      const r=await db.from(claims).insert({pg_order_id:pg,merchant_id:PILOT,token_hash:hash(token)})
+      if(r.error) return fail(r.error.code==='23505'?409:500)
+      return res.status(200).json({success:true})
+    }
+    if(action==='view') {
+      if(!validOrder(pg)||!validToken(token)||!same(token,viewSignature(pg))) return fail(403)
+      const c=await activeClaim(db,pg)
+      if(!c?.ready_at) return fail(404)
+      return res.status(200).json({success:true,merchantName:c.merchant_name,orderNo:c.order_no,items:c.item_summary})
+    }
+    if(action==='key'||action==='register') {
+      if(native || Number(b.merchantId)!==PILOT || !validOrder(pg)||!validToken(token)) return fail(403)
+      const c=await activeClaim(db,pg)
+      if(!c||!same(c.token_hash,hash(token))) return fail(403)
+      const o=await paidOrder(db,pg,null)
+      if(!o||c.order_id&&Number(c.order_id)!==Number(o.id)) return fail(409)
+      if(action==='key') return res.status(200).json({success:true,publicKey:getKeys().publicKey})
+      const sub=cleanSubscription(b.subscription)
+      if(!sub) return fail(400)
+      const bind=await db.from(claims).update({order_id:o.id}).eq('pg_order_id',pg).eq('merchant_id',PILOT).or('order_id.is.null,order_id.eq.'+o.id).select('pg_order_id')
+      if(bind.error||!bind.data?.length) return fail(409)
+      const endpointHash=hash(sub.endpoint)
+      const insert=await db.from(subs).insert({order_id:o.id,endpoint_hash:endpointHash,subscription:sub,expires_at:c.expires_at})
+      if(insert.error && insert.error.code!=='23505') return fail(500)
+      const latest=await activeClaim(db,pg)
+      if(latest?.ready_at) await deliver(db,latest)
+      return res.status(200).json({success:true})
+    }
+    if(action==='call') {
+      const s=session(req)
+      if(!s) return fail(401)
+      const m=await db.from('merchants').select('id,merchant_name').eq('id',PILOT).eq('merchant_login_id',String(s.login_id)).eq('status','운영').maybeSingle()
+      if(m.error||!m.data) return fail(403)
+      const id=Number(b.orderId)
+      if(!Number.isSafeInteger(id)||id<=0) return fail(400)
+      const o=await paidOrder(db,'',id)
+      if(!o||o.order_status!=='완료'||!o.last_called_at||Math.abs(Date.now()-Date.parse(o.last_called_at))>600000) return fail(409)
+      const c=await activeClaim(db,o.pg_order_id)
+      if(!c) return res.status(200).json({success:true,skipped:true})
+      if(c.order_id&&Number(c.order_id)!==id) return fail(409)
+      const items=Array.isArray(o.items)?o.items.map(x=>short(x?.name||x?.product_name||'상품',40)+(Number(x?.quantity)>0?' × '+Number(x.quantity):'')).join(', '):'주문 상품'
+      if(!c.ready_at) {
+        const r=await db.from(claims).update({order_id:id,ready_at:now,merchant_name:short(m.data.merchant_name,60),order_no:short(o.call_number||o.order_no||'-',20),item_summary:short(items,120)}).eq('pg_order_id',o.pg_order_id).eq('merchant_id',PILOT).is('ready_at',null).or('order_id.is.null,order_id.eq.'+id)
+        if(r.error) return fail(500)
+      }
+      return res.status(200).json({success:true,...await deliver(db,await activeClaim(db,o.pg_order_id))})
+    }
+    return fail(400)
+  } catch {return fail(500)}
+}
