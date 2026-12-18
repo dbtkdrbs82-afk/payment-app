@@ -70,8 +70,8 @@ export async function registerVerifiedNxgPickCurrentOrder(): Promise<boolean> {
       .eq('id', Number(merchantId))
       .maybeSingle()
 
-    // 기존 다른 가맹점 유형에는 적용하지 않음
-    if (merchant?.merchant_type !== '일반매장') {
+    // 가맹점 유형과 관계없이 결제완료 주문 등록
+    if (!merchant) {
       return false
     }
 
