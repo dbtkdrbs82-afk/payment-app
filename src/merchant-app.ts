@@ -6272,7 +6272,7 @@ receiptButton?.addEventListener(
               }
   
   
-              if (Number(merchantId) === 42) {
+              if (Number(merchantId) > 0) {
                 void (async () => {
                   try {
                     await nxgNotifyCustomerPickup(orderId, await nxgCancelHeaders(), Boolean((window as any).Capacitor?.isNativePlatform?.()))

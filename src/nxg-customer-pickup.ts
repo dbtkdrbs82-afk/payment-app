@@ -1,7 +1,7 @@
-const PILOT = 42
+
 const API = '/api/customer-pickup-push'
 function supported(merchantId: number): boolean {
-  return merchantId === PILOT && window.isSecureContext && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && !((window as any).Capacitor?.isNativePlatform?.())
+  return (Number.isSafeInteger(Number(merchantId)) && Number(merchantId) > 0) && window.isSecureContext && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && !((window as any).Capacitor?.isNativePlatform?.())
 }
 function storageKey(merchantId: number, pg: string): string { return `nxg_pickup_claim_${merchantId}_${pg}` }
 export function nxgPickupOrderTail(merchantId: number): string {

@@ -26767,7 +26767,7 @@ if (statusBox) {
   
     if (error) {
       alert('주문상태 변경 실패: ' + error.message)
-    } else if (Number(merchantId) === 42) {
+    } else if (Number(merchantId) > 0) {
       void nxgNotifyCustomerPickup(Number(order.id))
     }
   }) 
@@ -26839,7 +26839,7 @@ document.querySelectorAll('.admin-table .customer-call-button')
 
         if (error) {
           alert('주문상태 변경 실패: ' + error.message)
-        } else if (Number(merchantId) === 42) {
+        } else if (Number(merchantId) > 0) {
           void nxgNotifyCustomerPickup(Number(orderId))
         }
       }

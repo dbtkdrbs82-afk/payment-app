@@ -3,8 +3,8 @@ import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 import * as pushModule from 'web-push'
 
 const webPush = pushModule.default ?? pushModule
-// Pilot only: use the existing test merchant, not every production merchant.
-const PILOT = 42
+// Validate merchant identity for every pickup request.
+const validMerchant = x => Number.isSafeInteger(x) && x > 0
 const ORIGIN = 'https://app.nxgsoft.co.kr'
 const NATIVE = ['https://localhost', 'http://localhost', 'capacitor://localhost']
 const hash = x => createHash('sha256').update(x).digest('hex')
@@ -33,7 +33,7 @@ function session(req) {
     const parts=token.split('.')
     if(parts.length!==2 || !same(parts[1],createHmac('sha256',secret).update(parts[0]).digest('base64url'))) return null
     const s=JSON.parse(Buffer.from(parts[0],'base64url').toString('utf8'))
-    if(Number(s.id)!==PILOT || !s.login_id || !Number.isFinite(Number(s.exp)) || Number(s.exp)<=Date.now()) return null
+    if(!validMerchant(Number(s.id)) || !s.login_id || !Number.isFinite(Number(s.exp)) || Number(s.exp)<=Date.now()) return null
     return s
   } catch {return null}
 }
@@ -43,13 +43,15 @@ function getKeys() {
   return k
 }
 const claims='customer_pickup_push_claims', subs='customer_pickup_push_subscriptions'
-async function activeClaim(db, pgOrderId) {
-  const r=await db.from(claims).select('*').eq('pg_order_id',pgOrderId).eq('merchant_id',PILOT).gt('expires_at',new Date().toISOString()).maybeSingle()
+async function activeClaim(db, pgOrderId, merchantId = null) {
+  let q=db.from(claims).select('*').eq('pg_order_id',pgOrderId).gt('expires_at',new Date().toISOString())
+  if(merchantId!==null) q=q.eq('merchant_id',merchantId)
+  const r=await q.maybeSingle()
   if(r.error) throw new Error('Claim lookup failed')
   return r.data
 }
-async function paidOrder(db, pgOrderId, id) {
-  let q=db.from('orders').select('id,merchant_id,pg_order_id,order_no,call_number,items,total_amount,payment_status,order_status,last_called_at,created_at').eq('merchant_id',PILOT)
+async function paidOrder(db, merchantId, pgOrderId, id) {
+  let q=db.from('orders').select('id,merchant_id,pg_order_id,order_no,call_number,items,total_amount,payment_status,order_status,last_called_at,created_at').eq('merchant_id',merchantId)
   q=id ? q.eq('id',id) : q.eq('pg_order_id',pgOrderId)
   const r=await q.maybeSingle()
   if(r.error) throw new Error('Order lookup failed')
@@ -57,7 +59,7 @@ async function paidOrder(db, pgOrderId, id) {
   if(!o || o.payment_status!=='결제완료' || !validOrder(String(o.pg_order_id||'')) || o.order_status==='취소완료') return null
   const age=Date.now()-Date.parse(o.created_at)
   if(!Number.isFinite(age)||age< -60000||age>86400000) return null
-  const p=await db.from('payments').select('id,amount').eq('merchant_id',PILOT).eq('order_id',o.pg_order_id).eq('status','paid').limit(2)
+  const p=await db.from('payments').select('id,amount').eq('merchant_id',merchantId).eq('order_id',o.pg_order_id).eq('status','paid').limit(2)
   if(p.error) throw new Error('Payment lookup failed')
   return p.data?.length===1 && Number(p.data[0].amount)===Number(o.total_amount) ? o : null
 }
@@ -112,16 +114,17 @@ export default async function handler(req,res) {
     const b=req.body||{}, action=String(b.action||'')
     const db=createClient(base,service,{auth:{persistSession:false,autoRefreshToken:false}})
     const pg=String(b.pgOrderId||''), token=String(b.token||'')
+    const merchantId=Number(b.merchantId)
     const now=new Date().toISOString()
     if(action==='prepare') {
-      if(native || Number(b.merchantId)!==PILOT || !validOrder(pg)||!validToken(token)) return fail(400)
+      if(native || !validMerchant(merchantId) || !validOrder(pg)||!validToken(token)) return fail(400)
       getKeys()
-      const m=await db.from('merchants').select('id').eq('id',PILOT).eq('status','운영').in('merchant_type',['일반매장','수기결제']).maybeSingle()
+      const m=await db.from('merchants').select('id').eq('id',merchantId).eq('status','운영').maybeSingle()
       if(m.error || !m.data) return fail(403)
       // No overwrites, including after payment. The claim must precede checkout.
-      const old=await db.from('orders').select('id').eq('merchant_id',PILOT).eq('pg_order_id',pg).limit(1)
+      const old=await db.from('orders').select('id').eq('merchant_id',merchantId).eq('pg_order_id',pg).limit(1)
       if(old.error||old.data?.length) return fail(409)
-      const r=await db.from(claims).insert({pg_order_id:pg,merchant_id:PILOT,token_hash:hash(token)})
+      const r=await db.from(claims).insert({pg_order_id:pg,merchant_id:merchantId,token_hash:hash(token)})
       if(r.error) return fail(r.error.code==='23505'?409:500)
       return res.status(200).json({success:true})
     }
@@ -132,41 +135,42 @@ export default async function handler(req,res) {
       return res.status(200).json({success:true,merchantName:c.merchant_name,orderNo:c.order_no,items:c.item_summary})
     }
     if(action==='key'||action==='register') {
-      if(native || Number(b.merchantId)!==PILOT || !validOrder(pg)||!validToken(token)) return fail(403)
-      const c=await activeClaim(db,pg)
+      if(native || !validMerchant(merchantId) || !validOrder(pg)||!validToken(token)) return fail(403)
+      const c=await activeClaim(db,pg,merchantId)
       if(!c||!same(c.token_hash,hash(token))) return fail(403)
-      const o=await paidOrder(db,pg,null)
+      const o=await paidOrder(db,merchantId,pg,null)
       if(!o||c.order_id&&Number(c.order_id)!==Number(o.id)) return fail(409)
       if(action==='key') return res.status(200).json({success:true,publicKey:getKeys().publicKey})
       const sub=cleanSubscription(b.subscription)
       if(!sub) return fail(400)
-      const bind=await db.from(claims).update({order_id:o.id}).eq('pg_order_id',pg).eq('merchant_id',PILOT).or('order_id.is.null,order_id.eq.'+o.id).select('pg_order_id')
+      const bind=await db.from(claims).update({order_id:o.id}).eq('pg_order_id',pg).eq('merchant_id',merchantId).or('order_id.is.null,order_id.eq.'+o.id).select('pg_order_id')
       if(bind.error||!bind.data?.length) return fail(409)
       const endpointHash=hash(sub.endpoint)
       const insert=await db.from(subs).insert({order_id:o.id,endpoint_hash:endpointHash,subscription:sub,expires_at:c.expires_at})
       if(insert.error && insert.error.code!=='23505') return fail(500)
-      const latest=await activeClaim(db,pg)
+      const latest=await activeClaim(db,pg,merchantId)
       if(latest?.ready_at) await deliver(db,latest)
       return res.status(200).json({success:true})
     }
     if(action==='call') {
       const s=session(req)
       if(!s) return fail(401)
-      const m=await db.from('merchants').select('id,merchant_name').eq('id',PILOT).eq('merchant_login_id',String(s.login_id)).eq('status','운영').maybeSingle()
+      const merchantId=Number(s.id)
+      const m=await db.from('merchants').select('id,merchant_name').eq('id',merchantId).eq('merchant_login_id',String(s.login_id)).eq('status','운영').maybeSingle()
       if(m.error||!m.data) return fail(403)
       const id=Number(b.orderId)
       if(!Number.isSafeInteger(id)||id<=0) return fail(400)
-      const o=await paidOrder(db,'',id)
+      const o=await paidOrder(db,merchantId,'',id)
       if(!o||o.order_status!=='완료'||!o.last_called_at||Math.abs(Date.now()-Date.parse(o.last_called_at))>600000) return fail(409)
-      const c=await activeClaim(db,o.pg_order_id)
+      const c=await activeClaim(db,o.pg_order_id,merchantId)
       if(!c) return res.status(200).json({success:true,skipped:true})
       if(c.order_id&&Number(c.order_id)!==id) return fail(409)
       const items=Array.isArray(o.items)?o.items.map(x=>short(x?.name||x?.product_name||'상품',40)+(Number(x?.quantity)>0?' × '+Number(x.quantity):'')).join(', '):'주문 상품'
       if(!c.ready_at) {
-        const r=await db.from(claims).update({order_id:id,ready_at:now,merchant_name:short(m.data.merchant_name,60),order_no:short(o.call_number||o.order_no||'-',20),item_summary:short(items,120)}).eq('pg_order_id',o.pg_order_id).eq('merchant_id',PILOT).is('ready_at',null).or('order_id.is.null,order_id.eq.'+id)
+        const r=await db.from(claims).update({order_id:id,ready_at:now,merchant_name:short(m.data.merchant_name,60),order_no:short(o.call_number||o.order_no||'-',20),item_summary:short(items,120)}).eq('pg_order_id',o.pg_order_id).eq('merchant_id',merchantId).is('ready_at',null).or('order_id.is.null,order_id.eq.'+id)
         if(r.error) return fail(500)
       }
-      return res.status(200).json({success:true,...await deliver(db,await activeClaim(db,o.pg_order_id))})
+      return res.status(200).json({success:true,...await deliver(db,await activeClaim(db,o.pg_order_id,merchantId))})
     }
     return fail(400)
   } catch {return fail(500)}
