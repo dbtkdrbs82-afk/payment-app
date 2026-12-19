@@ -409,6 +409,82 @@ import type {
       }
   
   
+
+      // NXG_MOBILE_BASIC_EDIT
+      if (req.body?.mode === 'mobile_basic') {
+        const scope =
+          actor.role === 'BRANCH'
+            ? 'branch_admin_id'
+            : actor.role === 'AGENCY'
+              ? 'agency_admin_id'
+              : actor.role === 'MANAGER'
+                ? 'manager_admin_id'
+                : null;
+
+        if (!scope) {
+          return res.status(403).json({
+            success: false,
+            message: '수정 권한이 없습니다.'
+          });
+        }
+
+        const keys = Object.keys(inputData);
+        const allowed = ['merchant_name', 'phone'];
+
+        if (
+          Array.isArray(inputData) ||
+          !keys.length ||
+          keys.some(key => !allowed.includes(key))
+        ) {
+          return res.status(400).json({
+            success: false,
+            message: '상호와 연락처만 수정할 수 있습니다.'
+          });
+        }
+
+        const changes: Record<string, string> = {};
+
+        for (const key of keys) {
+          const value = inputData[key];
+
+          if (typeof value !== 'string' || !value.trim()) {
+            return res.status(400).json({
+              success: false,
+              message: '입력값을 확인해주세요.'
+            });
+          }
+
+          changes[key] = value.trim();
+        }
+
+        const { data: updated, error } = await supabase
+          .from('merchants')
+          .update(changes)
+          .eq('id', merchantId)
+          .eq(scope, Number(actor.id))
+          .select('id,merchant_name,phone')
+          .maybeSingle();
+
+        if (error) {
+          return res.status(500).json({
+            success: false,
+            message: '가맹점 정보 저장에 실패했습니다.'
+          });
+        }
+
+        if (!updated) {
+          return res.status(403).json({
+            success: false,
+            message: '소속 가맹점만 수정할 수 있습니다.'
+          });
+        }
+
+        return res.status(200).json({
+          success: true,
+          merchant: updated
+        });
+      }
+
       // NXG PC MID 보관함: 일반정보 저장 시 기존 MID 보호
       const preserveKorpayMids =
         req.body?.preserveKorpayMids === true

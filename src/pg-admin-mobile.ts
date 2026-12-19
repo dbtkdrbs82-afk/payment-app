@@ -1372,6 +1372,120 @@ const escapeHtml = (
           `
   
   
+
+        // NXG_MOBILE_BASIC_EDIT
+        if (['BRANCH', 'AGENCY', 'MANAGER'].includes(adminRole)) {
+          const section = content.querySelector(
+            '.nxg-mobile-detail-section'
+          );
+
+          section?.insertAdjacentHTML(
+            'beforeend',
+            '<details style="margin-top:16px">' +
+            '<summary style="cursor:pointer;font-weight:700;color:#174981">' +
+            '상호 · 연락처 수정</summary>' +
+            '<form id="nxg-mobile-basic-edit" style="display:grid;gap:10px;margin-top:12px">' +
+            '<label>상호</label>' +
+            '<input name="merchant_name" style="width:100%;box-sizing:border-box;padding:12px;border:1px solid #ddd;border-radius:8px">' +
+            '<label>연락처</label>' +
+            '<input name="phone" type="tel" style="width:100%;box-sizing:border-box;padding:12px;border:1px solid #ddd;border-radius:8px">' +
+            '<button type="submit" style="padding:12px;border:0;border-radius:8px;background:#174981;color:white;font-weight:700">저장</button>' +
+            '</form></details>'
+          );
+
+          const form = content.querySelector<HTMLFormElement>(
+            '#nxg-mobile-basic-edit'
+          );
+
+          if (form) {
+            const nameInput = form.querySelector<HTMLInputElement>(
+              '[name="merchant_name"]'
+            )!;
+            const phoneInput = form.querySelector<HTMLInputElement>(
+              '[name="phone"]'
+            )!;
+            const saveButton = form.querySelector<HTMLButtonElement>(
+              'button[type="submit"]'
+            )!;
+
+            nameInput.value = String(merchant.merchant_name ?? '');
+            phoneInput.value = String(merchant.phone ?? '');
+
+            form.addEventListener('submit', async event => {
+              event.preventDefault();
+
+              if (saveButton.disabled) return;
+
+              const data: Record<string, string> = {};
+              const name = nameInput.value.trim();
+              const phone = phoneInput.value.trim();
+
+              if (name !== String(merchant.merchant_name ?? '').trim()) {
+                data.merchant_name = name;
+              }
+
+              if (phone !== String(merchant.phone ?? '').trim()) {
+                data.phone = phone;
+              }
+
+              if (!Object.keys(data).length) {
+                alert('변경된 정보가 없습니다.');
+                return;
+              }
+
+              if (Object.values(data).some(value => !value)) {
+                alert('변경할 정보를 입력해주세요.');
+                return;
+              }
+
+              saveButton.disabled = true;
+
+              try {
+                const response = await fetch(
+                  '/api/admin-merchant-update',
+                  {
+                    method: 'POST',
+                    credentials: 'include',
+                    headers: {
+                      'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                      mode: 'mobile_basic',
+                      merchantId: Number(merchant.id),
+                      data
+                    })
+                  }
+                );
+
+                const result = await response.json();
+
+                if (!response.ok || !result.success) {
+                  throw new Error(
+                    result.message || '저장 실패'
+                  );
+                }
+
+                Object.assign(merchant, result.merchant);
+
+                if (form.isConnected) {
+                  alert('변경사항이 저장되었습니다.');
+                  renderMerchantDetail(merchant);
+                }
+              } catch (error) {
+                if (form.isConnected) {
+                  alert(
+                    error instanceof Error
+                      ? error.message
+                      : '저장에 실패했습니다.'
+                  );
+                }
+              } finally {
+                saveButton.disabled = false;
+              }
+            });
+          }
+        }
+
         document
           .querySelector(
             '#mobile-merchant-back'
