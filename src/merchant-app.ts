@@ -359,8 +359,24 @@ if ((window as any).Capacitor?.isNativePlatform?.()) {
       return
     }
 
+    
     if (currentPath.startsWith('/merchant-app/card/')) {
-      window.location.replace('/merchant-app/card')
+      const merchantType =
+        sessionStorage.getItem('login_merchant_type') ||
+        localStorage.getItem('login_merchant_type') || ''
+
+      const isManualOcr =
+        merchantType === '수기결제' &&
+        (
+          currentPath === '/merchant-app/card/manual' ||
+          currentPath === '/merchant-app/card/ocr'
+        )
+
+      window.location.replace(
+        isManualOcr
+          ? '/merchant-app/home'
+          : '/merchant-app/card'
+      )
       return
     }
 
@@ -1901,6 +1917,17 @@ if (isManualPayment) {
     <button
       type="button"
       class="merchant-mobile-menu-card"
+      data-menu="ocr-payment"
+      style="grid-column: 1 / -1;"
+    >
+      <span class="merchant-mobile-menu-icon">📷</span>
+      <strong>OCR 카드결제</strong>
+      <small>카메라 자동 인식</small>
+    </button>
+
+    <button
+      type="button"
+      class="merchant-mobile-menu-card"
       data-menu="manual-payment"
     >
       <span class="merchant-mobile-menu-icon">💳</span>
@@ -2945,6 +2972,10 @@ try {
           const menuRoutes:
           Record<string, string> = {
         
+            
+            'ocr-payment':
+              '/merchant-app/card/ocr',
+
             'manual-payment':
               '/merchant-app/card/manual',
         
@@ -17431,6 +17462,16 @@ function renderMerchantCard() {
 
 function renderMerchantOcrCard() {
 
+  const ocrMerchantType =
+    sessionStorage.getItem('login_merchant_type') ||
+    localStorage.getItem('login_merchant_type') || ''
+
+  const ocrReturnPath =
+    ocrMerchantType === '수기결제'
+      ? '/merchant-app/home'
+      : '/merchant-app/card'
+
+
   const merchantId =
     sessionStorage.getItem(
       'login_merchant_id'
@@ -17444,6 +17485,75 @@ function renderMerchantOcrCard() {
     location.replace(
       '/merchant-app'
     )
+
+    return
+  }
+
+
+  const nxgOcrBridge = (window as any).Capacitor
+
+  const nxgOcrTestOnly =
+    nxgOcrBridge?.isPluginAvailable?.('NxgOcrTest') === true
+
+  const nxgOcrPlugin =
+    nxgOcrTestOnly ? 'NxgOcrTest' : 'NxgOcr'
+
+  if (
+    nxgOcrBridge?.getPlatform?.() === 'android' &&
+    nxgOcrBridge?.isPluginAvailable?.(nxgOcrPlugin)
+  ) {
+    app.innerHTML = '<div style="padding:30px">Google OCR 인식 중</div>'
+
+    void (async () => {
+      try {
+        const scan = await nxgOcrBridge.nativePromise(
+          nxgOcrPlugin, 'scan', {}
+        )
+
+        if (location.pathname !== '/merchant-app/card/ocr') return
+
+        if (scan?.cancelled) {
+          location.href = ocrReturnPath
+          return
+        }
+
+        const number = String(scan?.cardNumber || '')
+        const expiry = String(scan?.expiry || '')
+
+        if (
+          !/^\d{16}$/.test(number) ||
+          /^(\d)\1{15}$/.test(number) ||
+          number.split('').reduce((sum, value, index) => {
+            let digit = Number(value)
+            if (index % 2 === 0) {
+              digit *= 2
+              if (digit > 9) digit -= 9
+            }
+            return sum + digit
+          }, 0) % 10 !== 0 ||
+          !/^(0[1-9]|1[0-2])\/[0-9]{2}$/.test(expiry)
+        ) {
+          throw new Error('Invalid OCR result')
+        }
+
+        ocrV2RecognizedCardNumber = number
+
+        history.pushState({}, '', '/merchant-app/card/manual')
+
+        renderMerchantManualCard(nxgOcrTestOnly)
+
+        const input = document.querySelector<HTMLInputElement>(
+          '#mobile-manual-expiry'
+        )
+
+        if (input) input.value = expiry
+
+      } catch {
+        ocrV2RecognizedCardNumber = ''
+        alert('OCR 인식 실패')
+        location.href = ocrReturnPath
+      }
+    })()
 
     return
   }
@@ -20341,8 +20451,7 @@ void startOcrV2Camera()
       }
 
 
-      location.href =
-        '/merchant-app/card'
+      location.href = ocrReturnPath
 
     }
   )
@@ -20355,7 +20464,7 @@ void startOcrV2Camera()
 
 let ocrV2RecognizedCardNumber = ''
 
-function renderMerchantManualCard() {
+function renderMerchantManualCard(ocrTestOnly = false) {
 
     const merchantIdText =
       sessionStorage.getItem(
@@ -20770,6 +20879,22 @@ function renderMerchantManualCard() {
       )
   
   
+    if (
+      ocrTestOnly ||
+      (window as any).Capacitor?.isPluginAvailable?.('NxgOcrTest')
+    ) {
+      const button = document.querySelector<HTMLButtonElement>(
+        '#mobile-manual-submit'
+      )
+
+      if (button) {
+        button.disabled = true
+        button.textContent = 'OCR 테스트 - 실제 결제 차단'
+      }
+
+      return
+    }
+
     document
       .querySelector(
         '#mobile-manual-submit'

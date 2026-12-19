@@ -1,0 +1,17 @@
+{
+  "appId": "kr.co.nxgsoft.payment",
+  "appName": "NXG PICK",
+  "webDir": "dist",
+  "plugins": {
+    "CapacitorHttp": {
+      "enabled": true
+    },
+    "PushNotifications": {
+      "presentationOptions": []
+    }
+  },
+  "loggingBehavior": "none",
+  "android": {
+    "loggingBehavior": "none"
+  }
+}

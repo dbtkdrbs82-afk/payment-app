@@ -1,0 +1,11 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity
+            android:name="kr.co.nxgsoft.payment.NxgOcrTestActivity"
+            android:label="NXG OCR TEST"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar"
+            android:exported="false">
+            
+        </activity>
+    </application>
+</manifest>
