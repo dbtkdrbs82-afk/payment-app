@@ -13,6 +13,520 @@ import * as XLSX from 'xlsx'
 import { renderBeautyStaff } from './beauty/staff'
 import { mountKorpayMidPoolButton, mountKorpayMidAssignment, getKorpayPoolAssignments } from './admin-korpay-mid-pool'
 
+
+/* NXG SMS CUSTOMER RECEIPT */
+
+function renderNxgSmsPaid(
+  container: HTMLElement,
+  paidAmount: number,
+  token: string
+) {
+  container.innerHTML =
+    '<div class="page sms-payment-page" style="min-height:100dvh;display:flex;align-items:center;justify-content:center;box-sizing:border-box">' +
+    '<div class="payment-card" style="margin:0 auto">' +
+    '<h1>결제가 완료되었습니다</h1>' +
+    '<p class="payment-amount">결제금액 : ' +
+    Number(paidAmount).toLocaleString('ko-KR') + '원</p>' +
+    '<p>정상적으로 결제되었습니다.<br>감사합니다.</p>' +
+    '<button id="nxg-sms-receipt-btn" class="receipt-view-btn" type="button">영수증 보기</button>' +
+    '</div></div>'
+
+  const button = container.querySelector<HTMLButtonElement>(
+    '#nxg-sms-receipt-btn'
+  )
+
+  button?.addEventListener('click', async () => {
+
+    if (!/^[a-zA-Z0-9_-]{32}$/.test(token)) {
+      alert('기존 문자 결제 링크를 다시 열어 영수증을 확인해 주세요.')
+      return
+    }
+
+    button.disabled = true
+
+    try {
+      const response = await fetch('/api/sms-payment-status', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token, receipt: true }),
+        cache: 'no-store',
+        referrerPolicy: 'no-referrer'
+      })
+
+      const result = await response.json()
+
+      if (!response.ok ||
+          result.success !== true ||
+          result.status !== 'paid' ||
+          !result.receipt) {
+        throw new Error('Receipt unavailable')
+      }
+
+      const p = result.receipt
+      const m = p.merchant || {}
+
+      const e = (value: any) => String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;')
+
+      const amount = Number(p.amount)
+
+      if (!Number.isSafeInteger(amount) || amount <= 0) {
+        throw new Error('Invalid receipt amount')
+      }
+
+      const approvalNumber = e(p.approval_number || '-')
+      const cardCompany = e(p.card_company || '-')
+      const receiptCardNumber = e(p.card_number || '-')
+      const sender = '-'
+      const merchant = e(p.product_name || '-')
+      const pgCompany = e(p.pg_company || '-')
+      const isCanceled = false
+
+      const months = String(p.installment_months ?? '').trim()
+      const receiptMonths =
+        months === '일시불'
+          ? months
+          : /^\d{1,2}$/.test(months)
+            ? Number(months) <= 1
+              ? '일시불'
+              : Number(months) + '개월'
+            : '확인불가'
+
+      const approvedDate = p.approved_at || p.created_at
+
+      const date =
+        approvedDate && Number.isFinite(Date.parse(approvedDate))
+          ? new Date(approvedDate).toLocaleString('ko-KR')
+          : '-'
+
+      const receiptMerchant = {
+        merchant_name: e(m.merchant_name || '-'),
+        owner_name: e(m.owner_name || '-'),
+        business_number: e(m.business_number || '-'),
+        phone: e(m.phone || '-'),
+        address: e(m.address),
+        address_detail: e(m.address_detail)
+      }
+
+const receiptPgInfo =
+  String(pgCompany).includes('코페이')
+    ? {
+        businessNumber: '206-81-90716',
+        ownerName: '채수철',
+        phone: '1644-5145',
+        address: '서울 성동구 성수일로 77 서울숲IT밸리 608-611호'
+      }
+    : String(pgCompany).includes('토스')
+      ? {
+          businessNumber: '411-86-01799',
+          ownerName: '임한욱',
+          phone: '1544-7772',
+          address: '서울특별시 강남구 테헤란로 131, 14층'
+        }
+      : null
+
+  
+      const receiptHtml = `
+        <div id="nxg-sms-receipt-modal" class="receipt-modal" style="display:flex;padding:10px">
+          <div class="receipt-box receipt-approve nxg-mobile-pc-receipt" style="max-height:90vh;overflow-y:auto">
+      
+            <div class="receipt-header ${isCanceled ? 'receipt-cancel-mode' : 'receipt-approve-mode'}">
+              <h2>NXG PICK</h2>
+              <h3 class="${isCanceled ? 'receipt-cancel-title' : 'receipt-approve-title'}">
+  신용카드 매출전표
+  <span>${isCanceled ? '(취소)' : '(승인)'}</span>
+</h3>
+            </div>
+      
+            <section>
+              <h4>결제정보</h4>
+              <table>
+                <tr>
+                  <th>카드번호</th>
+                  <td>${receiptCardNumber}</td>
+                  <th>카드종류</th>
+                  <td>신용카드</td>
+                </tr>
+                <tr>
+                  <th>거래종류</th>
+                  <td class="${isCanceled ? 'receipt-cancel-text' : 'receipt-approve-text'}">
+  ${isCanceled ? '취소완료' : '승인성공'}
+</td>
+                  <th>할부개월</th>
+                  <td>${receiptMonths}</td>
+                </tr>
+                <tr>
+                  <th>카드사</th>
+     <td colspan="3">${cardCompany}</td>
+     </tr>
+     <tr>
+     <th>거래일시</th>
+                  <td colspan="3">${date}</td>
+                </tr>
+              </table>
+            </section>
+      
+            <div class="receipt-grid">
+              <section>
+                <h4>구매정보</h4>
+                <table>
+                  <tr><th>주문자명</th><td>${sender}</td></tr>
+                  <tr><th>승인번호</th><td>${approvalNumber}</td></tr>
+                  
+                  <tr><th>상품명 / 구매자</th><td>${merchant}</td></tr>
+                </table>
+              </section>
+      
+              <section>
+                <h4>결제금액정보</h4>
+                <table>
+                  <tr><th>과세금액</th><td>${Math.floor(amount / 1.1).toLocaleString()}원</td></tr>
+                  <tr><th>비과세금액</th><td>0원</td></tr>
+                  <tr><th>부가세</th><td>${(amount - Math.floor(amount / 1.1)).toLocaleString()}원</td></tr>
+                  <tr><th>주문금액</th><td>${amount.toLocaleString()}원</td></tr>
+                  <tr><th>할인금액</th><td>0원</td></tr>
+                  <tr class="${isCanceled ? 'receipt-total receipt-total-cancel' : 'receipt-total'}">
+  <th>총 결제금액</th>
+  <td>${isCanceled ? '-' : ''}${amount.toLocaleString()}원</td>
+</tr>
+                </table>
+              </section>
+            </div>
+      
+            <section>
+  <h4>상점정보</h4>
+  <table>
+    <tr>
+      <th>상점명</th>
+      <td>${receiptMerchant?.merchant_name || merchant}</td>
+      <th>대표자명</th>
+      <td>${receiptMerchant?.owner_name || '-'}</td>
+    </tr>
+    <tr>
+      <th>URL주소</th>
+      <td>-</td>
+      <th>사업자번호</th>
+      <td>${receiptMerchant?.business_number || '-'}</td>
+    </tr>
+    <tr>
+      <th>이용문의</th>
+      <td colspan="3">${receiptMerchant?.phone || '-'}</td>
+    </tr>
+    <tr>
+      <th>주소</th>
+      <td colspan="3">
+        ${
+          [
+            receiptMerchant?.address,
+            receiptMerchant?.address_detail
+          ].filter(Boolean).join(' ') || '-'
+        }
+      </td>
+    </tr>
+  </table>
+</section>
+      
+            <section>
+              <h4>결제서비스업체(PG)정보</h4>
+              <table>
+                <tr>
+  <th>카드사 가맹점명</th>
+  <td>${pgCompany}</td>
+  <th>사업자번호</th>
+  <td>${receiptPgInfo?.businessNumber || '-'}</td>
+</tr>
+<tr>
+  <th>대표자명</th>
+  <td>${receiptPgInfo?.ownerName || '-'}</td>
+  <th>대표전화</th>
+  <td>${receiptPgInfo?.phone || '-'}</td>
+</tr>
+<tr>
+  <th>주소</th>
+  <td colspan="3">${receiptPgInfo?.address || '-'}</td>
+</tr>
+              </table>
+            </section>
+      
+            <div class="receipt-notice">
+              * 신용카드 청구서에는 실제 결제 PG사명으로 표시됩니다.<br>
+              * 본 매출전표는 부가가치세법 기준에 따라 발행되었습니다.
+            </div>
+      
+            <div class="receipt-actions" style="grid-template-columns:1fr 1fr">
+              
+              <button onclick="window.print()">인쇄하기</button>
+              <button id="nxg-sms-receipt-close">닫기</button>
+            </div>
+      
+          </div>
+        </div>
+      `
+
+      document.querySelector('#nxg-sms-receipt-modal')?.remove()
+      document.body.insertAdjacentHTML('beforeend', receiptHtml)
+
+      document.querySelector('#nxg-sms-receipt-close')
+        ?.addEventListener('click', () => {
+          document.querySelector('#nxg-sms-receipt-modal')?.remove()
+        })
+
+    } catch {
+      alert('영수증을 확인할 수 없습니다. 문자 링크를 다시 열거나 가맹점에 문의해 주세요.')
+    } finally {
+      button.disabled = false
+    }
+  })
+}
+
+
+
+/* NXG CUSTOMER PC RECEIPT */
+
+function nxgReceiptEsc(value: any): string {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
+function nxgReceiptMasked(value: any): string {
+  const raw = String(value || '').trim()
+  const compact = raw.replace(/[\s-]/g, '')
+  const digits = raw.replace(/\D/g, '')
+
+  if (/^\d{0,8}\*{2,}\d{0,4}$/.test(compact) && digits.length) {
+    return raw
+  }
+
+  return /^\d{13,19}$/.test(compact)
+    ? '****' + digits.slice(-4)
+    : '-'
+}
+
+function nxgReceiptMonthsText(value: any): string {
+  const raw = String(value ?? '').trim()
+
+  if (raw === '일시불') return raw
+  if (!/^\d{1,2}(개월)?$/.test(raw)) return '확인불가'
+
+  const n = parseInt(raw, 10)
+  return n <= 1 ? '일시불' : n + '개월'
+}
+
+function nxgReceiptDateText(value: any): string {
+  return value && Number.isFinite(Date.parse(value))
+    ? new Date(value).toLocaleString('ko-KR')
+    : '-'
+}
+
+function nxgReceiptPgDetails(pgCompany: string) {
+const receiptPgInfo =
+  String(pgCompany).includes('코페이')
+    ? {
+        businessNumber: '206-81-90716',
+        ownerName: '채수철',
+        phone: '1644-5145',
+        address: '서울 성동구 성수일로 77 서울숲IT밸리 608-611호'
+      }
+    : String(pgCompany).includes('토스')
+      ? {
+          businessNumber: '411-86-01799',
+          ownerName: '임한욱',
+          phone: '1544-7772',
+          address: '서울특별시 강남구 테헤란로 131, 14층'
+        }
+      : null
+
+  
+  return receiptPgInfo
+}
+
+function nxgCustomerReceiptHtml(
+  p: any,
+  orderNo: any,
+  senderValue: any,
+  verified: boolean
+): string {
+
+  const m = p.merchant || {}
+  const e = nxgReceiptEsc
+
+  const amount = Number(p.amount || 0)
+  const orderNumber = e(orderNo || '-')
+  const sender = e(senderValue || '-')
+  const merchant = e(p.product_name || m.merchant_name || '-')
+  const approvalNumber = e(p.approval_number || '-')
+  const receiptCardNumber = nxgReceiptMasked(p.card_number)
+  const receiptMonths = nxgReceiptMonthsText(p.installment_months)
+  const cardCompany = e(p.card_company || '-')
+  const pgCompany = e(p.pg_company || '-')
+  const isCanceled = p.status === 'cancel'
+
+  const date = nxgReceiptDateText(p.approved_at || p.created_at)
+  const canceledAt = nxgReceiptDateText(p.canceled_at)
+
+  const receiptMerchant = {
+    merchant_name: e(m.merchant_name || '-'),
+    owner_name: e(m.owner_name || '-'),
+    business_number: e(m.business_number || '-'),
+    phone: e(m.phone || '-'),
+    address: e(m.address),
+    address_detail: e(m.address_detail)
+  }
+
+  const receiptPgInfo = nxgReceiptPgDetails(pgCompany)
+
+  return `
+        <div id="receipt-modal" class="receipt-modal">
+          <div class="receipt-box receipt-approve nxg-mobile-pc-receipt" style="max-height:90vh;overflow-y:auto">
+      
+            <div class="receipt-header ${isCanceled ? 'receipt-cancel-mode' : 'receipt-approve-mode'}">
+              <h2>NXG PICK</h2>
+              <h3 class="${isCanceled ? 'receipt-cancel-title' : 'receipt-approve-title'}">
+  ${verified ? '신용카드 매출전표' : '결제내역'}
+  <span>${isCanceled ? '(취소)' : '(승인)'}</span>
+</h3>
+            </div>
+      
+            <section>
+              <h4>결제정보</h4>
+              <table>
+                <tr>
+                  <th>카드번호</th>
+                  <td>${receiptCardNumber}</td>
+                  <th>카드종류</th>
+                  <td>${verified ? '신용카드' : '-'}</td>
+                </tr>
+                <tr>
+                  <th>거래종류</th>
+                  <td class="${isCanceled ? 'receipt-cancel-text' : 'receipt-approve-text'}">
+  ${isCanceled ? '취소완료' : verified ? '승인성공' : '승인정보 미제공'}
+</td>
+                  <th>할부개월</th>
+                  <td>${receiptMonths}</td>
+                </tr>
+                <tr>
+                  <th>카드사</th>
+     <td colspan="3">${cardCompany}</td>
+     </tr>
+     <tr>
+     <th>거래일시</th>
+                  <td colspan="3">${date}</td>
+                </tr>
+                ${isCanceled ? `
+                  <tr>
+                    <th>취소일시</th>
+                    <td colspan="3">${canceledAt}</td>
+                  </tr>
+                ` : ''}
+              </table>
+            </section>
+      
+            <div class="receipt-grid">
+              <section>
+                <h4>구매정보</h4>
+                <table>
+                  <tr><th>주문자명</th><td>${sender}</td></tr>
+                  <tr><th>승인번호</th><td>${approvalNumber}</td></tr>
+                  <tr><th>주문번호</th><td>${orderNumber}</td></tr>
+                  <tr><th>상품명 / 구매자</th><td>${merchant}</td></tr>
+                </table>
+              </section>
+      
+              <section>
+                <h4>결제금액정보</h4>
+                <table>
+                  <tr><th>과세금액</th><td>${Math.floor(amount / 1.1).toLocaleString()}원</td></tr>
+                  <tr><th>비과세금액</th><td>0원</td></tr>
+                  <tr><th>부가세</th><td>${(amount - Math.floor(amount / 1.1)).toLocaleString()}원</td></tr>
+                  <tr><th>주문금액</th><td>${amount.toLocaleString()}원</td></tr>
+                  <tr><th>할인금액</th><td>0원</td></tr>
+                  <tr class="${isCanceled ? 'receipt-total receipt-total-cancel' : 'receipt-total'}">
+  <th>총 결제금액</th>
+  <td>${isCanceled ? '-' : ''}${amount.toLocaleString()}원</td>
+</tr>
+                </table>
+              </section>
+            </div>
+      
+            <section>
+  <h4>상점정보</h4>
+  <table>
+    <tr>
+      <th>상점명</th>
+      <td>${receiptMerchant?.merchant_name || merchant}</td>
+      <th>대표자명</th>
+      <td>${receiptMerchant?.owner_name || '-'}</td>
+    </tr>
+    <tr>
+      <th>URL주소</th>
+      <td>-</td>
+      <th>사업자번호</th>
+      <td>${receiptMerchant?.business_number || '-'}</td>
+    </tr>
+    <tr>
+      <th>이용문의</th>
+      <td colspan="3">${receiptMerchant?.phone || '-'}</td>
+    </tr>
+    <tr>
+      <th>주소</th>
+      <td colspan="3">
+        ${
+          [
+            receiptMerchant?.address,
+            receiptMerchant?.address_detail
+          ].filter(Boolean).join(' ') || '-'
+        }
+      </td>
+    </tr>
+  </table>
+</section>
+      
+            <section>
+              <h4>결제서비스업체(PG)정보</h4>
+              <table>
+                <tr>
+  <th>카드사 가맹점명</th>
+  <td>${pgCompany}</td>
+  <th>사업자번호</th>
+  <td>${receiptPgInfo?.businessNumber || '-'}</td>
+</tr>
+<tr>
+  <th>대표자명</th>
+  <td>${receiptPgInfo?.ownerName || '-'}</td>
+  <th>대표전화</th>
+  <td>${receiptPgInfo?.phone || '-'}</td>
+</tr>
+<tr>
+  <th>주소</th>
+  <td colspan="3">${receiptPgInfo?.address || '-'}</td>
+</tr>
+              </table>
+            </section>
+      
+            <div class="receipt-notice">
+              * 신용카드 청구서에는 실제 결제 PG사명으로 표시됩니다.<br>
+              * 본 매출전표는 부가가치세법 기준에 따라 발행되었습니다.
+            </div>
+      
+            <div class="receipt-actions">
+              <button>이메일 발송</button>
+              <button onclick="window.print()">인쇄하기</button>
+              <button id="receipt-close-btn">닫기</button>
+            </div>
+      
+          </div>
+        </div>
+      `
+}
+
 const clientKey = 'live_ck_GjLJoQ1aVZ2QXB2vMWyPVw6KYe2R'
 const adminPassword = '1234'
 
@@ -954,9 +1468,9 @@ document.querySelector<HTMLButtonElement>('#message-view-button')!
           ? String(result.status || 'review')
           : 'review'
 
-      if (smsPaymentStatus === 'paid' && result.manualCompletion) {
-        const verifiedAmount = Number(result.manualCompletion.amount)
-        const verifiedNumber = Number(result.manualCompletion.callNumber)
+      if (smsPaymentStatus === 'paid' && (result.manualCompletion || result.receiptAmount)) {
+        const verifiedAmount = Number(result.manualCompletion?.amount ?? result.receiptAmount)
+        const verifiedNumber = Number(result.manualCompletion?.callNumber)
         if (Number.isSafeInteger(verifiedAmount) && verifiedAmount > 0) {
           smsManualCompletion = {
             amount: verifiedAmount,
@@ -1051,19 +1565,7 @@ const smsPaymentNotice =
   }
 
   if (paymentToken && smsPaymentStatus === 'paid' && smsManualCompletion) {
-    app.innerHTML = `
-      <div class="page sms-payment-page" style="min-height:100vh;min-height:100dvh;display:flex;align-items:center;justify-content:center;box-sizing:border-box;">
-        <div class="payment-card" style="margin:0 auto;">
-          <h1>결제가 완료되었습니다</h1>
-          ${smsManualCompletion.callNumber !== null ? `
-            <p class="order-number-title">주문번호</p>
-            <div class="order-number-box">${smsManualCompletion.callNumber}번</div>
-          ` : ''}
-          <p class="payment-amount">결제금액 : ${smsManualCompletion.amount.toLocaleString('ko-KR')}원</p>
-          <p>정상적으로 결제되었습니다.<br>감사합니다.</p>
-        </div>
-      </div>
-    `
+    renderNxgSmsPaid(app, smsManualCompletion.amount, paymentToken)
   } else if (!paymentToken || !merchantId || !productName || !amount || smsPaymentStatus !== 'pending') {
 
     app.innerHTML = `
@@ -4846,6 +5348,7 @@ approved_at:
     }
   }
 }
+let smsReceiptToken = ''
 /* NXG SMS 결제 완료 검증 */
 if (
   source === 'sms' &&
@@ -4907,6 +5410,11 @@ if (
     throw new Error('SMS 결제 완료 검증 실패')
   }
 
+  if (smsOrderId === orderId &&
+      /^[a-zA-Z0-9_-]{32}$/.test(smsToken)) {
+    smsReceiptToken = smsToken
+  }
+
   sessionStorage.removeItem('nxg_sms_payment_token')
   sessionStorage.removeItem('nxg_sms_payment_order_id')
 }
@@ -4940,6 +5448,10 @@ if (source === 'kiosk') {
     '/success'
   )
 }
+
+if (source === 'sms') {
+  renderNxgSmsPaid(app, paymentAmount, smsReceiptToken)
+} else {
 
 const isHotelSuccess =
   source === 'hotel'
@@ -5154,155 +5666,7 @@ ${
   확인
 </button>
         
-       <div id="receipt-modal" class="receipt-modal">
-  <div class="receipt-box receipt-approve">
-
-    <div class="receipt-header">
-      <h2>NXG PICK</h2>
-      <h3>신용카드 매출전표 <span>(승인)</span></h3>
-    </div>
-
-    <section>
-      <h4>결제정보</h4>
-      <table>
-        <tr>
-          <th>카드번호</th>
-          <td>결제사 제공값</td>
-          <th>카드종류</th>
-          <td>신용카드</td>
-        </tr>
-        <tr>
-          <th>거래종류</th>
-          <td>승인성공</td>
-          <th>할부개월</th>
-          <td>일시불</td>
-        </tr>
-        <tr>
-          <th>거래일시</th>
-          <td colspan="3">${new Date().toLocaleString()}</td>
-        </tr>
-      </table>
-    </section>
-
-    <div class="receipt-grid">
-      <section>
-        <h4>구매정보</h4>
-        <table>
-          <tr><th>주문자명</th><td>${senderName || '-'}</td></tr>
-          <tr><th>승인번호</th><td>결제사 제공값</td></tr>
-          <tr><th>주문번호</th><td>${customerDisplayOrderNumber}</td></tr>
-          <tr><th>상품명 / 구매자</th><td>${merchantName || '-'}</td></tr>
-        </table>
-      </section>
-
-      <section>
-        <h4>결제금액정보</h4>
-        <table>
-          <tr>
-            <th>과세금액</th>
-            <td>${Math.floor(Number(amount) / 1.1).toLocaleString()}원</td>
-          </tr>
-          <tr>
-            <th>비과세금액</th>
-            <td>0원</td>
-          </tr>
-          <tr>
-            <th>부가세</th>
-            <td>${(Number(amount) - Math.floor(Number(amount) / 1.1)).toLocaleString()}원</td>
-          </tr>
-          <tr>
-            <th>주문금액</th>
-            <td>${Number(amount).toLocaleString()}원</td>
-          </tr>
-          <tr>
-            <th>할인금액</th>
-            <td>0원</td>
-          </tr>
-          <tr class="receipt-total">
-            <th>총 결제금액</th>
-            <td>${Number(amount).toLocaleString()}원</td>
-          </tr>
-        </table>
-      </section>
-    </div>
-
-    <section>
-      <h4>상점정보</h4>
-      <table>
-        <tr>
-          <th>상점명</th>
-          <td>${merchantName || '-'}</td>
-          <th>대표자명</th>
-          <td>-</td>
-        </tr>
-        <tr>
-          <th>URL주소</th>
-          <td>-</td>
-          <th>사업자번호</th>
-          <td>-</td>
-        </tr>
-        <tr>
-          <th>이용/환불문의</th>
-          <td colspan="3">-</td>
-        </tr>
-        <tr>
-          <th>주소</th>
-          <td colspan="3">-</td>
-        </tr>
-      </table>
-    </section>
-
-    <section>
-  <h4>결제서비스업체(PG)정보</h4>
-
-  <table>
-    <tr>
-      <th style="width:180px">
-        카드사 가맹점명
-      </th>
-
-      <td>
-        토스페이먼츠
-      </td>
-
-      <th style="width:140px">
-        사업자번호
-      </th>
-
-      <td style="width:180px">
-        411-86-01799
-      </td>
-    </tr>
-
-    <tr>
-  <th>대표자명</th>
-  <td colspan="3">임한욱</td>
-</tr>
-
-    <tr>
-      <th>
-        주소
-      </th>
-
-      <td colspan="3">
-        서울특별시 강남구 테헤란로 131, 14층
-      </td>
-    </tr>
-  </table>
-</section>
-
-    <div class="receipt-notice">
-      * 신용카드 청구서에는 실제 결제 PG사명으로 표시됩니다.<br>
-      * 본 매출전표는 부가가치세법 기준에 따라 발행되었습니다.
-    </div>
-
-    <div class="receipt-actions">
-      <button>이메일 발송</button>
-      <button onclick="window.print()">인쇄하기</button>
-      <button id="receipt-close-btn">닫기</button>
-    </div>
-</div>
-  </div>
+       <div id="receipt-modal" class="receipt-modal"></div>
 </div>
     </div>
   `
@@ -5764,15 +6128,67 @@ ${
     window.location.href =
       '/merchant-login'
   })
-  document.querySelector('#receipt-view-btn')
-  ?.addEventListener('click', () => {
-    document.querySelector<HTMLElement>('#receipt-modal')!.style.display = 'flex'
+
+  const customerReceiptButton =
+    document.querySelector<HTMLButtonElement>('#receipt-view-btn')
+
+  customerReceiptButton?.addEventListener('click', async () => {
+
+    customerReceiptButton.disabled = true
+
+    try {
+      const response = await fetch('/api/korpay-payment-status', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          receipt: true,
+          orderId,
+          paymentKey,
+          merchantId: Number(merchantId),
+          amount: paymentAmount,
+          pgCompany: params.get('pg') === '코페이'
+            ? '코페이'
+            : '토스페이먼츠'
+        }),
+        cache: 'no-store',
+        referrerPolicy: 'no-referrer'
+      })
+
+      const result = await response.json()
+
+      if (!response.ok || result.verified !== true || !result.receipt) {
+        throw new Error('Receipt unavailable')
+      }
+
+      const modal = document.querySelector('#receipt-modal')
+
+      if (!modal) throw new Error('Receipt modal unavailable')
+
+      modal.outerHTML = nxgCustomerReceiptHtml(
+        result.receipt,
+        customerDisplayOrderNumber,
+        senderName,
+        true
+      )
+
+      const receiptModal =
+        document.querySelector<HTMLElement>('#receipt-modal')
+
+      if (receiptModal) receiptModal.style.display = 'flex'
+
+      document.querySelector('#receipt-close-btn')
+        ?.addEventListener('click', () => {
+          if (receiptModal) receiptModal.style.display = 'none'
+        })
+
+    } catch {
+      alert('영수증 정보를 확인할 수 없습니다. 가맹점에 문의해 주세요.')
+    } finally {
+      customerReceiptButton.disabled = false
+    }
   })
 
-document.querySelector('#receipt-close-btn')
-  ?.addEventListener('click', () => {
-    document.querySelector<HTMLElement>('#receipt-modal')!.style.display = 'none'
-  })
+}
 }
 } else if (path === '/fail') {
   const params = new URLSearchParams(window.location.search)
@@ -21976,6 +22392,12 @@ if (payment.status === 'cancel') {
   tr.classList.add('payment-cancel-row')
 }
 
+
+const receiptBtn = tr.querySelector<HTMLElement>('.admin-receipt-btn')
+if (receiptBtn) {
+    receiptBtn.dataset.receiptPaymentId = String(payment.id)
+}
+
 paymentTableBody.appendChild(tr)
 })
 
@@ -22259,6 +22681,33 @@ document.querySelectorAll('.admin-receipt-btn')
       const target = button as HTMLElement
 
       
+      
+      const receiptPayment = visiblePayments.find(
+        (p: any) => String(p.id) === target.dataset.receiptPaymentId
+      )
+
+      const rawCard = String(receiptPayment?.card_number || '').trim()
+      const cardDigits = rawCard.replace(/\D/g, '')
+      const compactCard = rawCard.replace(/[\s-]/g, '')
+
+      const receiptCardNumber =
+        /^\d{0,8}\*+\d{0,4}$/.test(compactCard) && cardDigits.length > 0
+          ? rawCard
+          : cardDigits.length >= 4
+            ? '****' + cardDigits.slice(-4)
+            : '-'
+
+      const rawMonths = String(receiptPayment?.installment_months ?? '').trim()
+
+      const receiptMonths =
+        rawMonths === '일시불'
+          ? '일시불'
+          : /^\d{1,2}$/.test(rawMonths)
+            ? Number(rawMonths) <= 1
+              ? '일시불'
+              : Number(rawMonths) + '개월'
+            : '확인불가'
+
       const approvalNumber = target.dataset.approvalNumber || '-'
       const orderNumber = target.dataset.orderNumber || '-'
       const amount = Number(target.dataset.amount || 0)
@@ -22317,7 +22766,7 @@ const date = target.dataset.date
               <table>
                 <tr>
                   <th>카드번호</th>
-                  <td>결제사 제공값</td>
+                  <td>${receiptCardNumber}</td>
                   <th>카드종류</th>
                   <td>신용카드</td>
                 </tr>
@@ -22327,7 +22776,7 @@ const date = target.dataset.date
   ${isCanceled ? '취소완료' : '승인성공'}
 </td>
                   <th>할부개월</th>
-                  <td>일시불</td>
+                  <td>${receiptMonths}</td>
                 </tr>
                 <tr>
                   <th>거래일시</th>
@@ -23455,6 +23904,10 @@ if (settlementPaymentDates.length > 0) {
       approval_number,
       card_number,
       card_company,
+      installment_months,
+      approved_at,
+      canceled_at,
+      status,
       pg_company,
       pg_mid,
       amount,
@@ -26460,6 +26913,24 @@ receiptButtons.forEach((button) => {
   button.addEventListener('click', () => {
     const target = button as HTMLElement
 
+    const receiptOrder = (orders || []).find(
+      (o: any) => String(o.id) === target.dataset.id
+    )
+
+    const receiptMatches = (merchantReceiptPayments || []).filter(
+      (p: any) => receiptOrder &&
+        Number(p.amount) === Number(receiptOrder.total_amount) &&
+        (
+          (receiptOrder.pg_order_id &&
+            String(p.order_id) === String(receiptOrder.pg_order_id)) ||
+          (receiptOrder.payment_key &&
+            String(p.payment_key) === String(receiptOrder.payment_key))
+        )
+    )
+
+    const receiptMatched =
+      receiptMatches.length === 1 ? receiptMatches[0] : null
+
     const orderNo =
       target.getAttribute('data-order') || '-'
 
@@ -26478,16 +26949,16 @@ receiptButtons.forEach((button) => {
       target.getAttribute('data-payment-key') || '-'
 
       const approvalNumber =
-      target.getAttribute('data-approval-number') || '-'
+      nxgReceiptEsc(receiptMatched?.approval_number || '-')
 
     const cardNumber =
-      target.getAttribute('data-card-number') || '결제사 제공값'
+      nxgReceiptMasked(receiptMatched?.card_number)
 
     const cardCompany =
-      target.getAttribute('data-card-company') || '신용카드'
+      nxgReceiptEsc(receiptMatched?.card_company || '-')
 
     const pgCompany =
-      target.getAttribute('data-pg-company') || '-'
+      nxgReceiptEsc(receiptMatched?.pg_company || '-')
 
       const merchantReceiptPgInfo =
   String(pgCompany).includes('코페이')
@@ -26557,7 +27028,7 @@ receiptButtons.forEach((button) => {
                 <th>카드번호</th>
                 <td>${cardNumber}</td>
                 <th>카드종류</th>
-                <td>${cardCompany}</td>
+                <td>신용카드</td>
               </tr>
               <tr>
                 <th>거래종류</th>
@@ -26565,7 +27036,11 @@ receiptButtons.forEach((button) => {
                   ${receiptTradeText}
                 </td>
                 <th>할부개월</th>
-                <td>일시불</td>
+                <td>${nxgReceiptMonthsText(receiptMatched?.installment_months)}</td>
+              </tr>
+              <tr>
+                <th>카드사</th>
+                <td colspan="3">${cardCompany}</td>
               </tr>
               <tr>
                 <th>거래일시</th>
@@ -26605,7 +27080,7 @@ receiptButtons.forEach((button) => {
                 <tr><th>부가세</th><td>${(amount - Math.floor(amount / 1.1)).toLocaleString()}원</td></tr>
                 <tr><th>주문금액</th><td>${amount.toLocaleString()}원</td></tr>
                 <tr><th>할인금액</th><td>0원</td></tr>
-                <tr class="receipt-total">
+                <tr class="${isCanceledReceipt ? 'receipt-total receipt-total-cancel' : 'receipt-total'}">
                   <th>총 결제금액</th>
                   <td>${receiptTotalAmountText}</td>
                 </tr>
@@ -35998,6 +36473,8 @@ document
               ).toLocaleString('ko-KR')
             : '-'
 
+        const academyPgInfo = nxgReceiptPgDetails(String(payment.pg_company || ""))
+
         const receiptHtml = `
           <div
   id="academy-receipt-modal"
@@ -36046,10 +36523,7 @@ document
                   <tr>
                     <th>카드번호</th>
                     <td>
-                      ${
-                        payment.card_number ||
-                        '-'
-                      }
+                      ${nxgReceiptMasked(payment.card_number)}
                     </td>
 
                     <th>카드종류</th>
@@ -36073,10 +36547,7 @@ document
 
                     <th>할부개월</th>
                     <td>
-                      ${
-                        payment.installment_months ||
-                        '일시불'
-                      }
+                      ${nxgReceiptMonthsText(payment.installment_months)}
                     </td>
                   </tr>
 
@@ -36301,8 +36772,7 @@ document
                       }
                     </td>
 
-                    <th>결제서비스</th>
-<td>PG 결제</td>
+                    <th>사업자번호</th><td>${academyPgInfo?.businessNumber || "-"}</td>
                   </tr>
 
                   <tr>
@@ -36323,7 +36793,18 @@ document
                     </td>
                   </tr>
 
-                </table>
+                
+<tr>
+  <th>대표자명</th>
+  <td>${academyPgInfo?.ownerName || '-'}</td>
+  <th>대표전화</th>
+  <td>${academyPgInfo?.phone || '-'}</td>
+</tr>
+<tr>
+  <th>주소</th>
+  <td colspan="3">${academyPgInfo?.address || '-'}</td>
+</tr>
+</table>
               </section>
 
 
@@ -45328,92 +45809,7 @@ if (error || kioskPaymentSaveError) {
   영수증 확인
 </button>
 
-<div id="receipt-modal" class="receipt-modal">
-  <div class="receipt-box receipt-approve">
-
-    <div class="receipt-header">
-      <h2>NXG PICK</h2>
-      <h3>신용카드 매출전표 <span>(승인)</span></h3>
-    </div>
-
-    <section>
-      <h4>결제정보</h4>
-      <table>
-        <tr>
-          <th>카드번호</th>
-          <td>결제사 제공값</td>
-          <th>카드종류</th>
-          <td>신용카드</td>
-        </tr>
-        <tr>
-          <th>거래종류</th>
-          <td>승인성공</td>
-          <th>할부개월</th>
-          <td>일시불</td>
-        </tr>
-        <tr>
-          <th>거래일시</th>
-          <td colspan="3">${new Date().toLocaleString()}</td>
-        </tr>
-      </table>
-    </section>
-
-    <div class="receipt-grid">
-      <section>
-        <h4>구매정보</h4>
-        <table>
-          <tr><th>주문자명</th><td>-</td></tr>
-          <tr><th>승인번호</th><td>-</td></tr>
-          <tr><th>주문번호</th><td>${callNumber}</td></tr>
-          <tr><th>상품명 / 구매자</th><td>-</td></tr>
-        </table>
-      </section>
-
-      <section>
-        <h4>결제금액정보</h4>
-        <table>
-          <tr><th>과세금액</th><td>${Math.floor(Number(totalAmount) / 1.1).toLocaleString()}원</td></tr>
-          <tr><th>비과세금액</th><td>0원</td></tr>
-          <tr><th>부가세</th><td>${(Number(totalAmount) - Math.floor(Number(totalAmount) / 1.1)).toLocaleString()}원</td></tr>
-          <tr><th>주문금액</th><td>${Number(totalAmount).toLocaleString()}원</td></tr>
-          <tr><th>할인금액</th><td>0원</td></tr>
-          <tr class="receipt-total"><th>총 결제금액</th><td>${Number(totalAmount).toLocaleString()}원</td></tr>
-        </table>
-      </section>
-    </div>
-
-    <section>
-      <h4>상점정보</h4>
-      <table>
-        <tr><th>상점명</th><td>-</td><th>대표자명</th><td>-</td></tr>
-        <tr><th>URL주소</th><td>-</td><th>사업자번호</th><td>-</td></tr>
-        <tr><th>이용/환불문의</th><td colspan="3">-</td></tr>
-        <tr><th>주소</th><td colspan="3">-</td></tr>
-      </table>
-    </section>
-
-    <section>
-      <h4>결제서비스업체(PG)정보</h4>
-      <table>
-        <tr><th>카드사 가맹점명</th><td>토스페이먼츠</td><th>사업자번호</th><td>-</td></tr>
-        <tr><th>대표자명</th><td colspan="3">-</td></tr>
-        <tr><th>주소</th><td colspan="3">-</td></tr>
-      </table>
-    </section>
-
-    <div class="receipt-notice">
-      * 신용카드 청구서에는 실제 결제 PG사명으로 표시됩니다.<br>
-      * 본 매출전표는 부가가치세법 기준에 따라 발행되었습니다.
-    </div>
-
-    <div class="receipt-actions">
-      <button>이메일 발송</button>
-      <button onclick="window.print()">인쇄하기</button>
-      <button id="receipt-close-btn">닫기</button>
-    </div>
-
-  </div>
-</div>
+${nxgCustomerReceiptHtml({amount:Number(totalAmount),pg_company:"코페이"},callNumber,"-",false)}
 
 </div>
 </div>

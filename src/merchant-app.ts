@@ -3545,6 +3545,8 @@ const endIso =
                 approval_number,
                 card_number,
                 card_company,
+                installment_months,
+                sender_name,
                 pg_company,
                 approved_at,
                 created_at,
@@ -5538,9 +5540,7 @@ receiptButton?.addEventListener(
         'cancel'
 
     const canceledAt =
-      paymentForOrder?.canceled_at ||
-      order.cancel_requested_at ||
-      ''
+      paymentForOrder?.canceled_at || ''
 
     const amount =
       Number(
@@ -5564,300 +5564,225 @@ receiptButton?.addEventListener(
       ?.remove()
 
 
-    document.body.insertAdjacentHTML(
-      'beforeend',
-      `
-        <div
-          id="merchant-mobile-receipt-modal"
-          class="merchant-mobile-receipt-modal"
-        >
 
-          <div
-            class="merchant-mobile-receipt-box"
-          >
+    const receiptEscape = (v: any) =>
+      String(v ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;')
 
-            <div
-              class="merchant-mobile-receipt-header"
-            >
+    const receiptDate = (v: any) =>
+      v && Number.isFinite(Date.parse(v))
+        ? new Date(v).toLocaleString('ko-KR')
+        : '-'
 
-              <strong>
-                NXG PICK
-              </strong>
+    const date = receiptDate(paymentDate)
 
-              <h2>
-                신용카드 매출전표
-                ${
-                  isCanceled
-                    ? '(취소)'
-                    : '(승인)'
-                }
-              </h2>
-
-            </div>
-
-
-            <section
-              class="merchant-mobile-receipt-section"
-            >
-
-              <h3>
-                결제정보
-              </h3>
-
-              <div
-                class="merchant-mobile-receipt-row"
-              >
-                <span>카드사</span>
-                <strong>
-                  ${cardCompany}
-                </strong>
-              </div>
-
-              <div
-                class="merchant-mobile-receipt-row"
-              >
-                <span>카드번호</span>
-                <strong>
-                  ${cardNumber}
-                </strong>
-              </div>
-
-              <div
-                class="merchant-mobile-receipt-row"
-              >
-                <span>승인번호</span>
-                <strong>
-                  ${approvalNumber}
-                </strong>
-              </div>
-
-              <div
-                class="merchant-mobile-receipt-row"
-              >
-                <span>PG사</span>
-                <strong>
-                  ${pgCompany}
-                </strong>
-              </div>
-
-              <div
-                class="merchant-mobile-receipt-row"
-              >
-                <span>결제일시</span>
-                <strong>
-                  ${
-                    paymentDate
-                      ? new Date(
-                          paymentDate
-                        ).toLocaleString(
-                          'ko-KR'
-                        )
-                      : '-'
-                  }
-                </strong>
-              </div>
-
-              ${
-                isCanceled
-                  ? `
-                    <div
-                      class="merchant-mobile-receipt-row"
-                    >
-                      <span>취소일시</span>
-
-                      <strong>
-                        ${
-                          canceledAt
-                            ? new Date(
-                                canceledAt
-                              ).toLocaleString(
-                                'ko-KR'
-                              )
-                            : '-'
-                        }
-                      </strong>
-                    </div>
-                  `
-                  : ''
-              }
-
-            </section>
-
-
-            <section
-              class="merchant-mobile-receipt-section"
-            >
-
-              <h3>
-                주문정보
-              </h3>
-
-              <div
-                class="merchant-mobile-receipt-row"
-              >
-                <span>주문번호</span>
-                <strong>
-                  ${orderNumber}번
-                </strong>
-              </div>
-
-              <div
-                class="merchant-mobile-receipt-row"
-              >
-                <span>상품</span>
-                <strong>
-                  ${orderItems}
-                </strong>
-              </div>
-
-              
-
-            </section>
-
-
-            <section
-              class="merchant-mobile-receipt-section"
-            >
-
-              <h3>
-                결제금액
-              </h3>
-
-              <div
-                class="merchant-mobile-receipt-row"
-              >
-                <span>과세금액</span>
-                <strong>
-                  ${taxableAmount.toLocaleString()}원
-                </strong>
-              </div>
-
-              <div
-                class="merchant-mobile-receipt-row"
-              >
-                <span>부가세</span>
-                <strong>
-                  ${vatAmount.toLocaleString()}원
-                </strong>
-              </div>
-
-              <div
-                class="merchant-mobile-receipt-total"
-              >
-                <span>
-                  총 결제금액
-                </span>
-
-                <strong>
-                  ${
-                    isCanceled
-                      ? '-'
-                      : ''
-                  }${amount.toLocaleString()}원
-                </strong>
-              </div>
-
-            </section>
-
-
-            <section
-              class="merchant-mobile-receipt-section"
-            >
-
-              <h3>
-                상점정보
-              </h3>
-
-              <div
-                class="merchant-mobile-receipt-row"
-              >
-                <span>상점명</span>
-                <strong>
-                  ${
-                    merchantSetting
-                      ?.merchant_name ||
-                    merchantName
-                  }
-                </strong>
-              </div>
-
-              <div
-                class="merchant-mobile-receipt-row"
-              >
-                <span>대표자</span>
-                <strong>
-                  ${
-                    merchantSetting
-                      ?.owner_name ||
-                    '-'
-                  }
-                </strong>
-              </div>
-
-              <div
-                class="merchant-mobile-receipt-row"
-              >
-                <span>사업자번호</span>
-                <strong>
-                  ${
-                    merchantSetting
-                      ?.business_number ||
-                    merchantSetting
-                      ?.corporate_number ||
-                    '-'
-                  }
-                </strong>
-              </div>
-
-              <div
-                class="merchant-mobile-receipt-row"
-              >
-                <span>문의</span>
-                <strong>
-                  ${
-                    merchantSetting
-                      ?.phone ||
-                    '-'
-                  }
-                </strong>
-              </div>
-
-            </section>
-
-
-            <div
-              class="merchant-mobile-receipt-actions"
-            >
-
-              <button
-                id="merchant-mobile-receipt-share"
-                type="button"
-              >
-                공유
-              </button>
-
-              <button
-                id="merchant-mobile-receipt-print"
-                type="button"
-              >
-                인쇄
-              </button>
-
-              <button
-                id="merchant-mobile-receipt-close"
-                type="button"
-              >
-                닫기
-              </button>
-
-            </div>
-
-          </div>
-
-        </div>
-      `
+    const sender = receiptEscape(
+      paymentForOrder?.sender_name ||
+      order.customer_name ||
+      '-'
     )
 
+    const merchant = receiptEscape(merchantName)
+
+    const receiptMerchant = {
+      merchant_name: receiptEscape(merchantSetting?.merchant_name),
+      owner_name: receiptEscape(merchantSetting?.owner_name),
+      business_number: receiptEscape(
+        merchantSetting?.business_number ||
+        merchantSetting?.corporate_number
+      ),
+      phone: receiptEscape(merchantSetting?.phone),
+      address: receiptEscape(merchantSetting?.address),
+      address_detail: receiptEscape(merchantSetting?.address_detail)
+    }
+
+const rawCard = String(cardNumber).trim()
+      const cardDigits = rawCard.replace(/\D/g, '')
+      const compactCard = rawCard.replace(/[\s-]/g, '')
+
+      const receiptCardNumber =
+        /^\d{0,8}\*+\d{0,4}$/.test(compactCard) && cardDigits.length > 0
+          ? rawCard
+          : cardDigits.length >= 4
+            ? '****' + cardDigits.slice(-4)
+            : '-'
+
+      const rawMonths = String(paymentForOrder?.installment_months ?? '').trim()
+
+      const receiptMonths =
+        rawMonths === '일시불'
+          ? '일시불'
+          : /^\d{1,2}$/.test(rawMonths)
+            ? Number(rawMonths) <= 1
+              ? '일시불'
+              : Number(rawMonths) + '개월'
+            : '확인불가'
+
+      
+const receiptPgInfo =
+  String(pgCompany).includes('코페이')
+    ? {
+        businessNumber: '206-81-90716',
+        ownerName: '채수철',
+        phone: '1644-5145',
+        address: '서울 성동구 성수일로 77 서울숲IT밸리 608-611호'
+      }
+    : String(pgCompany).includes('토스')
+      ? {
+          businessNumber: '411-86-01799',
+          ownerName: '임한욱',
+          phone: '1544-7772',
+          address: '서울특별시 강남구 테헤란로 131, 14층'
+        }
+      : null
+
+  
+    document.body.insertAdjacentHTML('beforeend', `
+        <div id="merchant-mobile-receipt-modal" class="merchant-mobile-receipt-modal">
+          <div class="receipt-box receipt-approve merchant-mobile-receipt-box nxg-mobile-pc-receipt">
+      
+            <div class="receipt-header ${isCanceled ? 'receipt-cancel-mode' : 'receipt-approve-mode'}">
+              <h2>NXG PICK</h2>
+              <h3 class="${isCanceled ? 'receipt-cancel-title' : 'receipt-approve-title'}">
+  신용카드 매출전표
+  <span>${isCanceled ? '(취소)' : '(승인)'}</span>
+</h3>
+            </div>
+      
+            <section>
+              <h4>결제정보</h4>
+              <table>
+                <tr>
+                  <th>카드번호</th>
+                  <td data-nxg-card-number>${receiptCardNumber}</td>
+                  <th>카드종류</th>
+                  <td>신용카드</td>
+                </tr>
+                <tr>
+                  <th>거래종류</th>
+                  <td class="${isCanceled ? 'receipt-cancel-text' : 'receipt-approve-text'}">
+  ${isCanceled ? '취소완료' : '승인성공'}
+</td>
+                  <th>할부개월</th>
+                  <td>${receiptMonths}</td>
+                </tr>
+                <tr>
+                  <th>카드사</th>
+     <td colspan="3">${receiptEscape(cardCompany)}</td>
+     </tr>
+     <tr>
+     <th>거래일시</th>
+                  <td colspan="3">${date}</td>
+                </tr>
+                ${isCanceled ? `
+                <tr>
+                  <th>취소일시</th>
+                  <td colspan="3">${receiptDate(canceledAt)}</td>
+                </tr>
+                ` : ''}
+              </table>
+            </section>
+      
+            <div class="receipt-grid">
+              <section>
+                <h4>구매정보</h4>
+                <table>
+                  <tr><th>주문자명</th><td>${sender}</td></tr>
+                  <tr><th>승인번호</th><td>${receiptEscape(approvalNumber)}</td></tr>
+                  <tr><th>주문번호</th><td>${receiptEscape(orderNumber)}</td></tr>
+                  <tr><th>상품명 / 구매자</th><td>${receiptEscape(orderItems)}</td></tr>
+                </table>
+              </section>
+      
+              <section>
+                <h4>결제금액정보</h4>
+                <table>
+                  <tr><th>과세금액</th><td>${taxableAmount.toLocaleString()}원</td></tr>
+                  <tr><th>비과세금액</th><td>0원</td></tr>
+                  <tr><th>부가세</th><td>${vatAmount.toLocaleString()}원</td></tr>
+                  <tr><th>주문금액</th><td>${amount.toLocaleString()}원</td></tr>
+                  <tr><th>할인금액</th><td>0원</td></tr>
+                  <tr class="${isCanceled ? 'receipt-total receipt-total-cancel' : 'receipt-total'}">
+  <th>총 결제금액</th>
+  <td>${isCanceled ? '-' : ''}${amount.toLocaleString()}원</td>
+</tr>
+                </table>
+              </section>
+            </div>
+      
+            <section>
+  <h4>상점정보</h4>
+  <table>
+    <tr>
+      <th>상점명</th>
+      <td>${receiptMerchant?.merchant_name || merchant}</td>
+      <th>대표자명</th>
+      <td>${receiptMerchant?.owner_name || '-'}</td>
+    </tr>
+    <tr>
+      <th>URL주소</th>
+      <td>-</td>
+      <th>사업자번호</th>
+      <td>${receiptMerchant?.business_number || '-'}</td>
+    </tr>
+    <tr>
+      <th>이용문의</th>
+      <td colspan="3">${receiptMerchant?.phone || '-'}</td>
+    </tr>
+    <tr>
+      <th>주소</th>
+      <td colspan="3">
+        ${
+          [
+            receiptMerchant?.address,
+            receiptMerchant?.address_detail
+          ].filter(Boolean).join(' ') || '-'
+        }
+      </td>
+    </tr>
+  </table>
+</section>
+      
+            <section>
+              <h4>결제서비스업체(PG)정보</h4>
+              <table>
+                <tr>
+  <th>카드사 가맹점명</th>
+  <td>${receiptEscape(pgCompany)}</td>
+  <th>사업자번호</th>
+  <td>${receiptPgInfo?.businessNumber || '-'}</td>
+</tr>
+<tr>
+  <th>대표자명</th>
+  <td>${receiptPgInfo?.ownerName || '-'}</td>
+  <th>대표전화</th>
+  <td>${receiptPgInfo?.phone || '-'}</td>
+</tr>
+<tr>
+  <th>주소</th>
+  <td colspan="3">${receiptPgInfo?.address || '-'}</td>
+</tr>
+              </table>
+            </section>
+      
+            <div class="receipt-notice">
+              * 신용카드 청구서에는 실제 결제 PG사명으로 표시됩니다.<br>
+              * 본 매출전표는 부가가치세법 기준에 따라 발행되었습니다.
+            </div>
+      
+            <div class="merchant-mobile-receipt-actions">
+              <button id="merchant-mobile-receipt-share" type="button">공유</button>
+              <button id="merchant-mobile-receipt-print" type="button">인쇄</button>
+              <button id="merchant-mobile-receipt-close">닫기</button>
+            </div>
+      
+          </div>
+        </div>
+      `)
 
     document
       .querySelector(

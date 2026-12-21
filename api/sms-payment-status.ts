@@ -76,6 +76,7 @@ export default async function handler(
         expires_at,
         payment_started_at,
         payment_method,
+        product_name,
         pg_order_id
       `)
       .eq('token_hash', tokenHash)
@@ -130,6 +131,64 @@ export default async function handler(
         payment.pg_company === pgCompany &&
         Number(payment.amount) === Number(request.amount)
       ) {
+
+        /* NXG SMS CUSTOMER RECEIPT */
+        if (req.body?.receipt === true) {
+
+          if (request.status !== 'paid') {
+            return res.status(409).json({ success: false })
+          }
+
+          const { data: receipt, error: receiptError } =
+            await supabase
+              .from('payments')
+              .select('amount,approval_number,card_number,card_company,installment_months,approved_at,created_at,pg_company')
+              .eq('id', payment.id)
+              .eq('merchant_id', request.merchant_id)
+              .eq('order_id', orderId)
+              .eq('status', 'paid')
+              .eq('pg_company', pgCompany)
+              .eq('amount', request.amount)
+              .maybeSingle()
+
+          if (receiptError || !receipt) {
+            return res.status(404).json({ success: false })
+          }
+
+          const { data: merchant, error: merchantError } =
+            await supabase
+              .from('merchants')
+              .select('merchant_name,owner_name,business_number,phone,address,address_detail')
+              .eq('id', request.merchant_id)
+              .maybeSingle()
+
+          if (merchantError || !merchant) {
+            return res.status(404).json({ success: false })
+          }
+
+          const raw = String(receipt.card_number || '').trim()
+          const compact = raw.replace(/[\s-]/g, '')
+          const digits = raw.replace(/\D/g, '')
+
+          const masked =
+            /^\d{0,8}\*{2,}\d{0,4}$/.test(compact) && digits.length
+              ? raw
+              : /^\d{13,19}$/.test(compact)
+                ? '****' + digits.slice(-4)
+                : '-'
+
+          return res.status(200).json({
+            success: true,
+            status: 'paid',
+            receipt: {
+              ...receipt,
+              card_number: masked,
+              product_name: request.product_name,
+              merchant
+            }
+          })
+        }
+
         // SMS manual only: return the actual saved order number for this token.
         if (request.payment_method === 'manual' && request.status === 'paid' && pgCompany === '코페이') {
           const { data: order, error: orderError } = await supabase
@@ -154,7 +213,8 @@ export default async function handler(
         return res.status(200).json({
           success: true,
           status: 'paid',
-          needsFinish: request.status !== 'paid'
+          needsFinish: request.status !== 'paid',
+          receiptAmount: request.status === 'paid' ? Number(payment.amount) : null
         })
       }
 

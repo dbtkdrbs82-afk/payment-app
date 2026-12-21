@@ -2991,3 +2991,199 @@
   padding-left: 4px;
   padding-right: 4px;
 }
+/* NXG APP PC RECEIPT STYLE */
+.nxg-mobile-pc-receipt {
+  width: 620px;
+  max-width: 92vw;
+  max-height: 90vh;
+  overflow-y: auto;
+
+  background: #fff;
+  border: 2px solid #0b3b82;
+  border-radius: 14px;
+  padding: 18px;
+}.nxg-mobile-pc-receipt .receipt-header {
+  text-align: center;
+  border-bottom: 3px solid #0b3b82;
+  margin-bottom: 24px;
+  padding-bottom: 16px;
+}.nxg-mobile-pc-receipt .receipt-header h2 {
+  margin: 0;
+  font-size: 28px;
+  color: #0b3b82;
+  letter-spacing: 2px;
+}.nxg-mobile-pc-receipt .receipt-header h3 {
+  margin: 6px 0 0;
+  font-size: 18px;
+}.nxg-mobile-pc-receipt section {
+  margin-bottom: 22px;
+}.nxg-mobile-pc-receipt h4 {
+  margin: 0 0 8px;
+  color: #0b3b82;
+  font-size: 15px;
+}.nxg-mobile-pc-receipt table {
+  width: 100%;
+  border-collapse: collapse;
+  border: 1px solid #b7c4d6;
+}.nxg-mobile-pc-receipt th,
+.nxg-mobile-pc-receipt td {
+  border: 1px solid #d5dce8;
+  padding: 6px;
+  font-size: 12px;
+}.nxg-mobile-pc-receipt th {
+  width: 120px;
+  background: #f1f5f9;
+  color: #0b3b82;
+  text-align: left;
+}.nxg-mobile-pc-receipt .receipt-grid {
+  display: grid;
+  grid-template-columns: 1fr 1.15fr;
+  gap: 20px;
+}.nxg-mobile-pc-receipt .receipt-total th,
+.nxg-mobile-pc-receipt .receipt-total td {
+  background: #0b3b82 !important;
+  color: #fff !important;
+  font-weight: 900;
+  font-size: 18px;
+}.nxg-mobile-pc-receipt .receipt-notice {
+  background: #f8fafc;
+  border: 1px solid #d5dce8;
+  border-radius: 10px;
+  padding: 16px;
+  color: #475569;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+
+.nxg-mobile-pc-receipt .receipt-approve-title {
+  color:#0d4fa8;
+}.nxg-mobile-pc-receipt .receipt-approve-text {
+  color:#0d4fa8;
+  font-weight:700;
+}.nxg-mobile-pc-receipt .receipt-cancel-title {
+  color:#d32f2f;
+}.nxg-mobile-pc-receipt .receipt-cancel-title span {
+  color:#d32f2f;
+  font-weight:700;
+}.nxg-mobile-pc-receipt .receipt-cancel-text {
+  color:#d32f2f;
+  font-weight:700;
+}.nxg-mobile-pc-receipt .receipt-total-cancel {
+  background:#d32f2f;
+  color:#fff;
+  font-size:28px;
+  font-weight:700;
+}.nxg-mobile-pc-receipt .receipt-cancel-mode {
+  border-bottom-color: #d00000;
+}.nxg-mobile-pc-receipt .receipt-cancel-mode h2,
+.nxg-mobile-pc-receipt .receipt-cancel-mode h3 {
+  color: #d00000;
+}.nxg-mobile-pc-receipt .receipt-cancel-mode + section h4,
+.nxg-mobile-pc-receipt .receipt-cancel-mode ~ section h4 {
+  color: #d00000;
+}.nxg-mobile-pc-receipt .receipt-cancel-mode ~ section table,
+.nxg-mobile-pc-receipt .receipt-cancel-mode ~ div table {
+  border-color: #ff9b9b;
+}.nxg-mobile-pc-receipt .receipt-cancel-mode ~ section th,
+.nxg-mobile-pc-receipt .receipt-cancel-mode ~ div th {
+  color: #c40000;
+  background: #fff1f1;
+  border-color: #ff9b9b;
+}.nxg-mobile-pc-receipt .receipt-cancel-mode ~ section td,
+.nxg-mobile-pc-receipt .receipt-cancel-mode ~ div td {
+  border-color: #ff9b9b;
+}.nxg-mobile-pc-receipt .receipt-total-cancel th,
+.nxg-mobile-pc-receipt .receipt-total-cancel td {
+  background: #d00000 !important;
+  color: #fff !important;
+  font-weight: 800;
+}.nxg-mobile-pc-receipt .receipt-cancel-mode ~ div h4 {
+  color: #d00000 !important;
+}
+
+/* NXG ACADEMY MOBILE RECEIPT LAYOUT */
+
+#merchant-mobile-receipt-modal {
+  padding: 10px !important;
+  box-sizing: border-box !important;
+}
+
+.nxg-mobile-pc-receipt {
+  padding: 10px !important;
+  box-sizing: border-box !important;
+}
+
+.nxg-mobile-pc-receipt section {
+  min-width: 0 !important;
+  margin-bottom: 14px !important;
+}
+
+.nxg-mobile-pc-receipt .receipt-header {
+  margin-bottom: 14px !important;
+  padding-bottom: 10px !important;
+}
+
+.nxg-mobile-pc-receipt table {
+  width: 100% !important;
+  max-width: 100% !important;
+  table-layout: fixed !important;
+  border-collapse: collapse !important;
+}
+
+.nxg-mobile-pc-receipt th,
+.nxg-mobile-pc-receipt td {
+  min-width: 0 !important;
+  padding: 5px 4px !important;
+  font-size: 11px !important;
+  line-height: 1.4 !important;
+  white-space: normal !important;
+  box-sizing: border-box !important;
+  overflow-wrap: anywhere !important;
+}
+
+.nxg-mobile-pc-receipt th {
+  width: 20% !important;
+  word-break: normal !important;
+}
+
+.nxg-mobile-pc-receipt td {
+  width: auto !important;
+  word-break: break-all !important;
+}
+
+.nxg-mobile-pc-receipt .receipt-grid {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) !important;
+  gap: 0 !important;
+}
+
+.nxg-mobile-pc-receipt .receipt-grid th {
+  width: 32% !important;
+}
+
+.nxg-mobile-pc-receipt .receipt-grid td {
+  width: 68% !important;
+}
+
+.nxg-mobile-pc-receipt .receipt-total th,
+.nxg-mobile-pc-receipt .receipt-total td {
+  font-size: 14px !important;
+  padding: 8px 5px !important;
+  font-weight: 800 !important;
+}
+
+.nxg-mobile-pc-receipt .receipt-total td {
+  text-align: right !important;
+  word-break: normal !important;
+}
+
+
+.nxg-mobile-pc-receipt {
+    width: 100%;
+    max-width: 620px;
+    max-height: none;
+    overflow: visible;
+    box-sizing: border-box;
+}
+

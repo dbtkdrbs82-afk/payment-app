@@ -7,6 +7,10 @@ async function receiptImage(modal: HTMLElement): Promise<File> {
   if (width <= 0 || width > 1000) throw new Error('영수증 크기를 확인해주세요.')
   const copy = box.cloneNode(true) as HTMLElement
   copy.querySelector('.merchant-mobile-receipt-actions')?.remove()
+  for (const cell of copy.querySelectorAll<HTMLElement>('[data-nxg-card-number]')) {
+    const digits = (cell.textContent || '').replace(/\D/g, '')
+    if (digits.length > 10) cell.textContent = '****' + digits.slice(-4)
+  }
   for (const row of copy.querySelectorAll<HTMLElement>('.merchant-mobile-receipt-row')) {
     if (row.querySelector('span')?.textContent?.trim() !== '카드번호') continue
     const value = row.querySelector('strong')
