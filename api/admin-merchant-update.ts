@@ -1,3 +1,4 @@
+/* NXG_TERMINAL_MID_2 */
 import type {
     VercelRequest,
     VercelResponse,
@@ -531,7 +532,7 @@ import type {
           })
         }
 
-        if (poolAssignments.length > 12) {
+        if (poolAssignments.length > 13) {
           return res.status(400).json({
             success: false,
             message: 'MID 선택 수량이 올바르지 않습니다.'
@@ -553,7 +554,8 @@ import type {
             !Number.isInteger(slot) ||
             slot < 1 ||
             slot > 10 ||
-            (type !== 'manual' && slot !== 1)
+            ((type === 'pg' && slot !== 1) ||
+             (type === 'terminal' && slot > 2))
           ) {
             return res.status(400).json({
               success: false,

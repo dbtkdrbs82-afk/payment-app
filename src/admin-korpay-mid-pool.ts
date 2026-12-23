@@ -1,3 +1,4 @@
+/* NXG_TERMINAL_MID_2 */
 type MidType = 'pg' | 'terminal' | 'manual'
 type SettlementCycle = '1일' | '3일'
 
@@ -839,6 +840,12 @@ export function mountKorpayMidAssignment(merchantId: number) {
       midId: 'korpay_terminal_mid',
       mkeyId: 'korpay_terminal_mkey'
     },
+    {
+      midType: 'terminal',
+      slot: 2,
+      midId: 'korpay_terminal_mid_2',
+      mkeyId: 'korpay_terminal_mkey_2'
+    },
     ...Array.from({ length: 10 }, (_, index) => ({
       midType: 'manual' as MidType,
       slot: index + 1,
@@ -948,6 +955,11 @@ export function mountKorpayMidAssignment(merchantId: number) {
     )
 
     // 기존에 저장된 MID는 계속 보호
+    if (occupied && target.midType === 'terminal' && target.slot === 2) {
+      midInput.style.cursor = 'default';
+      return;
+    }
+
     if (occupied) {
       midInput.style.cursor = 'default';
 

@@ -274,6 +274,7 @@ import type {
             daou_manual_mid,
             terminal_mid,
             korpay_terminal_mid,
+            korpay_terminal_mid_2,
             daou_terminal_mid,
             branch_admin_id,
             branch_admin_name,

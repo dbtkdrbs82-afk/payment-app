@@ -1,3 +1,4 @@
+/* NXG_TERMINAL_MID_2 */
 import { mountNxgReceiptShare } from './nxg-receipt-share'
 import { nxgPickupOrderTail, nxgPrepareCustomerPickup, nxgEnableCustomerPickupPush, nxgNotifyCustomerPickup } from './nxg-customer-pickup'
 import { mountNxgAdminSchedules } from './nxg-admin-schedule-ui'
@@ -11427,6 +11428,7 @@ if (
     terminal_mid:
       String(merchant.terminal_mid || '') + ' ' +
       String(merchant.korpay_terminal_mid || '') + ' ' +
+String(merchant.korpay_terminal_mid_2 || '') + ' ' +
       String(merchant.daou_terminal_mid || '')
     }
 
@@ -12313,8 +12315,15 @@ const getKorpayManualMidValue = (
     '<label>코페이 PG MID</label><input id="korpay_pg_mid" value="' + escapeKorpayMidValue(merchant.korpay_pg_mid) + '" />' +
     '<label>코페이 PG MKEY</label><input id="korpay_pg_mkey" value="' + escapeKorpayMidValue(merchant.korpay_pg_mkey) + '" />' +
 
-    '<label>코페이 단말기 MID</label><input id="korpay_terminal_mid" value="' + escapeKorpayMidValue(merchant.korpay_terminal_mid) + '" />' +
-    '<label>코페이 단말기 MKEY</label><input id="korpay_terminal_mkey" value="' + escapeKorpayMidValue(merchant.korpay_terminal_mkey) + '" />' +
+    '<label>코페이 단말기 MID 1</label><input id="korpay_terminal_mid" value="' + escapeKorpayMidValue(merchant.korpay_terminal_mid) + '" />' +
+    '<label>코페이 단말기 MKEY 1</label><input id="korpay_terminal_mkey" value="' + escapeKorpayMidValue(merchant.korpay_terminal_mkey) + '" />' +
+    (adminRole === 'MASTER' &&
+     sessionStorage.getItem('admin_id') === 'NXGMASTER16'
+      ? (
+'<label>코페이 단말기 MID 2</label><input id="korpay_terminal_mid_2" value="' + escapeKorpayMidValue(merchant.korpay_terminal_mid_2) + '" />' +
+'<label>코페이 단말기 MKEY 2</label><input id="korpay_terminal_mkey_2" value="' + escapeKorpayMidValue(merchant.korpay_terminal_mkey_2) + '" />'
+      ) : '') +
+
 
     Array.from(
       { length: 10 },

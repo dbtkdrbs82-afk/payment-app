@@ -1,3 +1,4 @@
+/* NXG_TERMINAL_MID_2 */
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 
 function korpayDateToIso(value: unknown): string | null {
@@ -384,9 +385,10 @@ if (
 
     const merchantResponse = await fetch(
       `${supabaseUrl}/rest/v1/merchants` +
-        `?select=id,merchant_name,fee_rate,manager_admin_id,manager_admin_name,agency_admin_id,agency_admin_name,branch_admin_id,branch_admin_name,korpay_terminal_mid,korpay_manual_mid,korpay_pg_mid` +
+        `?select=id,merchant_name,fee_rate,manager_admin_id,manager_admin_name,agency_admin_id,agency_admin_name,branch_admin_id,branch_admin_name,korpay_terminal_mid,korpay_terminal_mid_2,korpay_manual_mid,korpay_pg_mid` +
         `&or=(` +
           `korpay_terminal_mid.eq.${encodeURIComponent(korpayMid)},` +
+          `korpay_terminal_mid_2.eq.${encodeURIComponent(korpayMid)},` +
           `korpay_manual_mid.eq.${encodeURIComponent(korpayMid)},` +
           `korpay_pg_mid.eq.${encodeURIComponent(korpayMid)}` +
         `)` +
@@ -452,7 +454,7 @@ if (
       if (Number.isInteger(mappedId) && mappedId > 0) {
         const mappedResponse = await fetch(
           `${supabaseUrl}/rest/v1/merchants` +
-          `?select=id,merchant_name,fee_rate,manager_admin_id,manager_admin_name,agency_admin_id,agency_admin_name,branch_admin_id,branch_admin_name,korpay_terminal_mid,korpay_manual_mid,korpay_pg_mid` +
+          `?select=id,merchant_name,fee_rate,manager_admin_id,manager_admin_name,agency_admin_id,agency_admin_name,branch_admin_id,branch_admin_name,korpay_terminal_mid,korpay_terminal_mid_2,korpay_manual_mid,korpay_pg_mid` +
           `&id=eq.${mappedId}&limit=1`,
           { method: 'GET', headers }
         )
@@ -509,7 +511,8 @@ const paymentData = {
 
       pg_company: '코페이',
       payment_method:
-  merchant.korpay_terminal_mid === korpayMid
+  (merchant.korpay_terminal_mid === korpayMid ||
+   merchant.korpay_terminal_mid_2 === korpayMid)
     ? '무선단말기'
     : (merchant.korpay_manual_mid === korpayMid || isAdditionalManualMid)
     ? '수기결제'
