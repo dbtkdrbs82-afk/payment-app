@@ -1,3 +1,4 @@
+import { App } from '@capacitor/app'
 import { Capacitor } from '@capacitor/core'
 import { PushNotifications } from '@capacitor/push-notifications'
 
@@ -73,6 +74,113 @@ async function sendDeviceRequest(
   }
 }
 
+
+
+/* NXG_PUSH_TEST_V1 */
+
+let activeTest: {
+  id: string;
+  merchantId: string;
+  received: boolean;
+} | null = null;
+
+export async function nxgTestPush(
+  getHeaders: GetHeaders
+): Promise<void> {
+
+  if (activeTest || stopping) return;
+
+  if (!supportedMerchant()) {
+    alert('\ud604\uc7ac \uac00\ub9f9\uc810 \uc720\ud615\uc740 \ud14c\uc2a4\ud2b8 \uc9c0\uc6d0 \ub300\uc0c1\uc774 \uc544\ub2d9\ub2c8\ub2e4.');
+    return;
+  }
+
+  const permission =
+    await PushNotifications.checkPermissions();
+
+  if (permission.receive !== 'granted') {
+    alert('\uba3c\uc800 \uc54c\ub9bc \uad8c\ud55c\uc744 \ud5c8\uc6a9\ud574 \uc8fc\uc138\uc694.');
+    return;
+  }
+
+  const installationId = localStorage.getItem(deviceKey);
+  const merchantId = getMerchantId();
+
+  if (!installationId || !merchantId) {
+    alert('\uc54c\ub9bc \uae30\uae30 \ub4f1\ub85d\uc744 \ud655\uc778\ud574 \uc8fc\uc138\uc694.');
+    return;
+  }
+
+  const test = {
+    id: crypto.randomUUID(),
+    merchantId,
+    received: false
+  };
+
+  activeTest = test;
+
+  const controller = new AbortController();
+
+  const timeout = window.setTimeout(
+    () => controller.abort(),
+    22000
+  );
+
+  try {
+    await bounded(pending);
+
+    const response = await fetch(
+      'https://app.nxgsoft.co.kr/api/merchant-push-device',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...await getHeaders()
+        },
+        body: JSON.stringify({
+          action: 'test',
+          installationId,
+          testId: test.id
+        }),
+        signal: controller.signal
+      }
+    );
+
+    if (response.status === 409) {
+      alert('\uae30\uae30 \ub4f1\ub85d \ub610\ub294 1\ubd84 \ud6c4 \ub2e4\uc2dc \ud655\uc778\ud574 \uc8fc\uc138\uc694.');
+      return;
+    }
+
+    if (!response.ok) {
+      throw new Error('Push test failed');
+    }
+
+    const limit = Date.now() + 10000;
+
+    while (!test.received && Date.now() < limit) {
+      await new Promise<void>(
+        resolve => window.setTimeout(resolve, 250)
+      );
+    }
+
+    if (stopping || getMerchantId() !== merchantId) return;
+
+    if (test.received) {
+      alert('\uc54c\ub9bc \uc218\uc2e0 \uc131\uacf5! \uc815\uc0c1\uc801\uc73c\ub85c \uc54c\ub9bc\uc744 \ubc1b\uc558\uc2b5\ub2c8\ub2e4.');
+    } else {
+      alert('\uc11c\ubc84 \ubc1c\uc1a1\uc740 \uc131\uacf5\ud588\uc9c0\ub9cc \uc218\uc2e0\uc740 \ud655\uc778\ub418\uc9c0 \uc54a\uc558\uc2b5\ub2c8\ub2e4.');
+    }
+
+  } catch {
+    if (!stopping && getMerchantId() === merchantId) {
+      alert('\uc54c\ub9bc \ud14c\uc2a4\ud2b8\uc5d0 \uc2e4\ud328\ud588\uc2b5\ub2c8\ub2e4.');
+    }
+  } finally {
+    clearTimeout(timeout);
+    activeTest = null;
+  }
+}
+
 export async function nxgStartPush(
   getHeaders: GetHeaders,
   onOrder: (orderId: number) => Promise<void>
@@ -93,6 +201,20 @@ export async function nxgStartPush(
       'pushNotificationReceived',
       notification => {
         const data = notification.data || {};
+
+        if (data.type === 'push_test') {
+          if (
+            !stopping &&
+            activeTest &&
+            activeTest.id === String(data.testId) &&
+            activeTest.merchantId === String(data.merchantId) &&
+            getMerchantId() === activeTest.merchantId
+          ) {
+            activeTest.received = true;
+          }
+
+          return;
+        }
         const orderId = Number(data.orderId);
 
         if (
@@ -129,32 +251,6 @@ export async function nxgStartPush(
         }).catch(() => {});
       }
     );
-
-    let permission =
-      await PushNotifications.checkPermissions()
-
-    if (
-      permission.receive === 'prompt' ||
-      permission.receive === 'prompt-with-rationale'
-    ) {
-      permission =
-        await PushNotifications.requestPermissions()
-    }
-
-    if (permission.receive !== 'granted') return
-
-    try {
-      await PushNotifications.createChannel({
-        id: 'nxg_orders_high',
-        name: 'NXG PICK 신규 주문',
-        description: '결제완료 및 신규 주문 알림',
-        importance: 4,
-        visibility: 0,
-        vibration: true
-      })
-    } catch {
-      console.warn('NXG notification channel setup failed')
-    }
 
     const merchantId = getMerchantId()
 
@@ -195,7 +291,70 @@ export async function nxgStartPush(
       }
     )
 
-    await PushNotifications.register()
+    let refreshing = false;
+
+    const refreshRegistration = async (allowPrompt: boolean) => {
+      if (
+        refreshing ||
+        stopping ||
+        getMerchantId() !== merchantId
+      ) return;
+
+      refreshing = true;
+
+      try {
+    let permission =
+      await PushNotifications.checkPermissions()
+
+    if (
+      allowPrompt && (
+      permission.receive === 'prompt' ||
+      permission.receive === 'prompt-with-rationale'
+    )
+    ) {
+      permission =
+        await PushNotifications.requestPermissions()
+    }
+
+    if (permission.receive !== 'granted') return
+
+    try {
+      await PushNotifications.createChannel({
+        id: 'nxg_orders_high',
+        name: 'NXG PICK 신규 주문',
+        description: '결제완료 및 신규 주문 알림',
+        importance: 4,
+        visibility: 0,
+        vibration: true
+      })
+    } catch {
+      console.warn('NXG notification channel setup failed')
+    }
+
+
+        if (
+          !stopping &&
+          getMerchantId() === merchantId
+        ) {
+          await PushNotifications.register();
+        }
+      } catch {
+        console.warn('NXG push refresh failed');
+      } finally {
+        refreshing = false;
+      }
+    };
+
+    await App.addListener(
+      'appStateChange',
+      ({ isActive }) => {
+        if (isActive) {
+          void refreshRegistration(false);
+        }
+      }
+    );
+
+    await refreshRegistration(true);
 
   } catch {
     console.warn('NXG push setup failed')

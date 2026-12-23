@@ -1,6 +1,7 @@
+import { Capacitor, registerPlugin } from '@capacitor/core'
 import { App as CapacitorApp } from '@capacitor/app';
 import { nxgNotifyCustomerPickup } from './nxg-customer-pickup'
-import { nxgStartPush, nxgStopPush, nxgPresentPushOrder } from './nxg-push-device'
+import { nxgStartPush, nxgStopPush, nxgPresentPushOrder, nxgTestPush } from './nxg-push-device'
 import { nxgCheckForAppUpdate } from './nxg-app-update'
 import { mountNxgMerchantNotices } from './nxg-notice-ui'
 import './merchant-app.css'
@@ -2502,6 +2503,106 @@ if (isManualPayment) {
 
     </div>
   `
+
+
+  /* NXG_PHONE_SETTINGS_V1 */
+  const passwordButton =
+    app.querySelector<HTMLButtonElement>(
+      '#merchant-mobile-password-open'
+    );
+
+  const cancelPinButton =
+    app.querySelector<HTMLButtonElement>(
+      '#merchant-mobile-cancel-pin-open'
+    );
+
+  if (
+    passwordButton &&
+    cancelPinButton &&
+    passwordButton.parentElement === cancelPinButton.parentElement
+  ) {
+    const section = passwordButton.parentElement!;
+
+    section.style.display = 'grid';
+    section.style.gridTemplateColumns =
+      'repeat(2, minmax(0, 1fr))';
+    section.style.gap = '8px';
+
+    for (const button of [passwordButton, cancelPinButton]) {
+      button.style.height = '46px';
+      button.style.marginTop = '0';
+      button.style.minWidth = '0';
+      button.style.padding = '4px';
+      button.style.fontSize = 'clamp(11px, 3.5vw, 14px)';
+      button.style.whiteSpace = 'normal';
+    }
+  }
+
+  if (
+    Capacitor.getPlatform() === 'android' &&
+    Capacitor.isPluginAvailable('NxgPhoneSettings')
+  ) {
+    const menu =
+      app.querySelector<HTMLElement>('.merchant-mobile-menu');
+
+    if (menu) {
+      const settings = registerPlugin<{
+        open(): Promise<void>
+        addListener(
+          event: string,
+          callback: () => void
+        ): Promise<unknown>
+      }>('NxgPhoneSettings');
+
+      void settings.addListener(
+        'testRequested',
+        () => {
+          void nxgTestPush(nxgCancelHeaders).catch(() => {
+            console.warn('NXG push test failed');
+          });
+        }
+      ).catch(() => {});
+
+      const button = document.createElement('button');
+
+      button.type = 'button';
+      button.id = 'nxg-phone-settings';
+
+      if (isManualPayment) {
+        const orders = menu.querySelector<HTMLElement>(
+          '[data-menu="orders"]'
+        );
+
+        if (orders) orders.style.gridColumn = 'auto';
+
+        button.className = 'merchant-mobile-menu-card';
+        button.innerHTML =
+  '<span class="merchant-mobile-menu-icon">⚙️</span>' +
+  '<strong>휴대폰 설정</strong>' +
+  '<small>알림 및 필수 권한 설정</small>';
+
+        if (orders) orders.after(button);
+        else menu.append(button);
+
+      } else {
+        button.textContent = '⚙️ 휴대폰 설정';
+
+        button.style.cssText =
+          'width:100%;height:46px;margin-top:12px;' +
+          'border:1px solid #d7e0eb;border-radius:12px;' +
+          'background:#fff;color:#17365d;' +
+          'font-size:15px;font-weight:800;';
+
+        menu.after(button);
+      }
+
+      button.addEventListener('click', () => {
+        void settings.open().catch(() => {
+          alert('휴대폰 설정을 열지 못했습니다.');
+        });
+      });
+    }
+  }
 
   if (isNormalStore || isManualPayment) {
 

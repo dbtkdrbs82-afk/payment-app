@@ -10,6 +10,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(NxgSecureSessionPlugin.class);
         registerPlugin(NxgQrPlugin.class);
         registerPlugin(NxgSmsPlugin.class);
+        registerPlugin(NxgPhoneSettingsPlugin.class);
 
         if ((getApplicationInfo().flags &
                 android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
