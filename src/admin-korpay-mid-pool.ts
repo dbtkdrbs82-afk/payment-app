@@ -955,11 +955,6 @@ export function mountKorpayMidAssignment(merchantId: number) {
     )
 
     // 기존에 저장된 MID는 계속 보호
-    if (occupied && target.midType === 'terminal' && target.slot === 2) {
-      midInput.style.cursor = 'default';
-      return;
-    }
-
     if (occupied) {
       midInput.style.cursor = 'default';
 
