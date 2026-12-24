@@ -22397,6 +22397,34 @@ function renderMerchantCashReceipt() {
 
         try {
 
+          /* NXG_POPBILL_PILOT */
+          if (
+              Number(merchantId) === 42 &&
+              !(window as any).Capacitor?.isNativePlatform?.()
+          ) {
+              if (!confirm('팝빌 테스트 발급 및 취소를 진행하시겠습니까?')) {
+                  return
+              }
+
+              const testResponse = await fetch(
+                  '/api/popbill-test',
+                  {
+                      method: 'POST',
+                      credentials: 'include',
+                      headers: {
+                          'Content-Type': 'application/json'
+                      },
+                      body: JSON.stringify({ orderId })
+                  }
+              )
+
+              const testResult = await testResponse.json()
+
+              alert(JSON.stringify(testResult, null, 2))
+
+              return
+          }
+
           const response =
             await fetch(
               apiBaseUrl + '/api/toss-cash-receipt',
