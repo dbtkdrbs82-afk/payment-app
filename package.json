@@ -29,6 +29,7 @@
     "html2canvas": "1.4.1",
     "iconv-lite": "^0.7.3",
     "jose": "^6.2.7",
+    "popbill": "1.64.2",
     "qrcode": "^1.5.4",
     "tesseract.js": "^7.0.0",
     "web-push": "^4.0.0",
