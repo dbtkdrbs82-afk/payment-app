@@ -401,7 +401,7 @@ const ordHp = onlyDigits(customerPhone)
             manualMid.monthly_limit ||
             5000000
           ),
-          4800000
+          4000000
         )
 
 
@@ -424,7 +424,7 @@ const ordHp = onlyDigits(customerPhone)
             `&pg_mid=eq.${encodeURIComponent(candidateMid)}` +
             `&pg_company=eq.${encodeURIComponent('코페이')}` +
             `&merchant_id=eq.${merchantDbId}` +
-            `&status=eq.paid` +
+            `&status=in.(paid,cancel)` +
             `&created_at=gte.${encodeURIComponent(monthStartIso)}` +
             `&created_at=lt.${encodeURIComponent(nextMonthStartIso)}`,
           {
