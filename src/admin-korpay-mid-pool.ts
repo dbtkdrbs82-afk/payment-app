@@ -1035,120 +1035,115 @@ export function mountKorpayMidAssignment(merchantId: number) {
       attachDirectEdit(midInput, 'mid');
       attachDirectEdit(mkeyInput, 'mkey');
 
-      // NXG_MANUAL_MID_ORDER_UI
+      // NXG_MANUAL_MID_ORDER_ARROWS
       if (target.midType === 'manual') {
-        const orderButton = document.createElement('button')
-        orderButton.type = 'button'
-        orderButton.textContent = '순서 변경'
-        orderButton.style.cssText =
-          'flex:0 0 auto!important;width:auto!important;' +
-          'white-space:nowrap;padding:6px 9px;'
 
-        midInput.parentElement?.appendChild(orderButton)
+        for (const direction of [-1, 1]) {
 
-        orderButton.onclick = async () => {
-          if (orderButton.disabled || saveButton?.disabled) return
+          const destination = targets
+            .filter(item => {
+              if (item.midType !== 'manual') return false
 
-          if (getKorpayPoolAssignments(merchantId).length > 0) {
-            alert('임시 선택한 MID를 먼저 저장해주세요.')
-            return
-          }
+              if (direction === -1 && item.slot >= target.slot) return false
+              if (direction === 1 && item.slot <= target.slot) return false
 
-          const available = targets.filter(item => {
-            if (item.midType !== 'manual') return false
-            if (item.slot === target.slot) return false
-
-            const mid = document.getElementById(
-              item.midId
-            ) as HTMLInputElement | null
-
-            const key = document.getElementById(
-              item.mkeyId
-            ) as HTMLInputElement | null
-
-            return Boolean(mid?.value.trim() && key?.value.trim())
-          })
-
-          if (!available.length) {
-            alert('순서를 교환할 MID가 없습니다.')
-            return
-          }
-
-          const selected = prompt(
-            target.slot + '번 MID와 교환할 번호를 입력해주세요.\n\n' +
-            available.map(item => {
-              const input = document.getElementById(
+              const mid = document.getElementById(
                 item.midId
-              ) as HTMLInputElement
+              ) as HTMLInputElement | null
 
-              return item.slot + '번: ' + input.value
-            }).join('\n')
-          )
+              const key = document.getElementById(
+                item.mkeyId
+              ) as HTMLInputElement | null
 
-          if (selected === null) return
+              return Boolean(
+                mid?.value.trim() && key?.value.trim()
+              )
+            })
+            .sort((a, b) =>
+              Math.abs(a.slot - target.slot) -
+              Math.abs(b.slot - target.slot)
+            )[0]
 
-          const destination = available.find(
-            item => item.slot === Number(selected)
-          )
+          const button = document.createElement('button')
+
+          button.type = 'button'
+          button.textContent = direction === -1 ? '↑' : '↓'
+          button.title = direction === -1 ? '위로 이동' : '아래로 이동'
+          button.disabled = !destination
+
+          button.style.cssText =
+            'flex:0 0 auto!important;width:32px!important;' +
+            'min-width:32px!important;padding:5px!important;' +
+            'font-size:16px!important;font-weight:bold;'
 
           if (!destination) {
-            alert('등록된 MID 번호를 입력해주세요.')
-            return
+            button.style.opacity = '0.3'
           }
 
-          const otherMid = document.getElementById(
-            destination.midId
-          ) as HTMLInputElement
+          midInput.parentElement?.appendChild(button)
 
-          const otherKey = document.getElementById(
-            destination.mkeyId
-          ) as HTMLInputElement
+          button.onclick = async () => {
 
-          const fromMid = midInput.value
-          const fromKey = mkeyInput.value
-          const toMid = otherMid.value
-          const toKey = otherKey.value
+            if (!destination || button.disabled || saveButton?.disabled) return
 
-          if (!confirm(
-            target.slot + '번과 ' +
-            destination.slot + '번 MID의 순서를 교환하시겠습니까?'
-          )) return
+            if (getKorpayPoolAssignments(merchantId).length > 0) {
+              alert('임시 선택한 MID를 먼저 저장해주세요.')
+              return
+            }
 
-          orderButton.disabled = true
-          if (saveButton) saveButton.disabled = true
+            const otherMid = document.getElementById(
+              destination.midId
+            ) as HTMLInputElement | null
 
-          try {
-            await poolRequest({
-              action: 'manual_mid_reorder',
-              merchant_id: merchantId,
-              from: target.slot,
-              to: destination.slot,
-              expected_from_mid: fromMid,
-              expected_to_mid: toMid
-            })
+            const otherKey = document.getElementById(
+              destination.mkeyId
+            ) as HTMLInputElement | null
 
-            midInput.value = toMid
-            mkeyInput.value = toKey
-            otherMid.value = fromMid
-            otherKey.value = fromKey
+            if (!otherMid || !otherKey) return
 
-            alert('MID 순서 변경 및 저장 완료')
+            const fromMid = midInput.value
+            const fromKey = mkeyInput.value
+            const toMid = otherMid.value
+            const toKey = otherKey.value
 
-          } catch (error) {
-            alert(
-              (error instanceof Error
-                ? error.message
-                : 'MID 순서 변경 실패') +
-              '\n가맹점 정보를 다시 조회해주세요.'
-            )
-          } finally {
-            orderButton.disabled = false
-            if (saveButton) saveButton.disabled = false
+            button.disabled = true
+            if (saveButton) saveButton.disabled = true
+
+            try {
+
+              await poolRequest({
+                action: 'manual_mid_reorder',
+                merchant_id: merchantId,
+                from: target.slot,
+                to: destination.slot,
+                expected_from_mid: fromMid,
+                expected_to_mid: toMid
+              })
+
+              midInput.value = toMid
+              mkeyInput.value = toKey
+
+              otherMid.value = fromMid
+              otherKey.value = fromKey
+
+            } catch (error) {
+
+              alert(
+                (error instanceof Error
+                  ? error.message
+                  : 'MID 순서 변경 실패') +
+                '\n가맹점 정보를 다시 조회해주세요.'
+              )
+
+            } finally {
+
+              button.disabled = false
+              if (saveButton) saveButton.disabled = false
+
+            }
           }
         }
       }
-
-
 
       return;
     }
