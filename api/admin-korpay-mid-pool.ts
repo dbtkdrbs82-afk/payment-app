@@ -141,6 +141,51 @@ export default async function handler(
 
     const action = String(req.body?.action || '')
 
+    // NXG_MANUAL_MID_ORDER_API
+    if (action === 'manual_mid_reorder') {
+      const body = req.body || {}
+      const merchantId = Number(body.merchant_id)
+      const from = Number(body.from)
+      const to = Number(body.to)
+
+      if (
+        !Number.isSafeInteger(merchantId) ||
+        merchantId <= 0 ||
+        !Number.isInteger(from) ||
+        !Number.isInteger(to) ||
+        from < 1 || from > 10 ||
+        to < 1 || to > 10 ||
+        from === to ||
+        typeof body.expected_from_mid !== 'string' ||
+        typeof body.expected_to_mid !== 'string' ||
+        !body.expected_from_mid.trim() ||
+        !body.expected_to_mid.trim()
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: 'MID 순서를 확인해주세요.'
+        })
+      }
+
+      const { data, error } = await supabase.rpc(
+        'nxg_manual_mid_reorder',
+        {
+          p_merchant_id: merchantId,
+          p_from: from,
+          p_to: to,
+          p_expected_from_mid: body.expected_from_mid,
+          p_expected_to_mid: body.expected_to_mid
+        }
+      )
+
+      if (error) throw error
+
+      return res.status(200).json({
+        success: true,
+        changed: data?.changed
+      })
+    }
+
     if (action === 'direct_edit') {
       const body = req.body || {};
 

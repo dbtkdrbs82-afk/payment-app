@@ -1442,6 +1442,42 @@ const ordHp = onlyDigits(customerPhone)
       }
     }
 
+    /* NXG_MANUAL_MID_AUTO_ROTATE */
+
+    if (manualMidRows.length > 1) {
+      try {
+        const reorderResponse = await fetch(
+          supabaseUrl + '/rest/v1/rpc/nxg_manual_mid_reorder',
+          {
+            method: 'POST',
+            headers: supabaseHeaders,
+            signal: AbortSignal.timeout(2500),
+            body: JSON.stringify({
+              p_merchant_id: merchantDbId
+            })
+          }
+        )
+
+        if (reorderResponse.ok) {
+          const reordered = await reorderResponse.json()
+
+          if (Number(reordered?.changed || 0) > 0) {
+            console.log('[NXG MID AUTO ROTATE]', {
+              merchantId: merchantDbId,
+              changed: reordered.changed
+            })
+          }
+        } else {
+          console.warn(
+            '[NXG MID ROTATE FAILED]',
+            reorderResponse.status
+          )
+        }
+      } catch {
+        console.warn('[NXG MID ROTATE SKIPPED]')
+      }
+    }
+
     const firstApproved =
       approvedSplits[0]
 
