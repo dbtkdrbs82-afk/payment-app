@@ -360,6 +360,8 @@ const ordHp = onlyDigits(customerPhone)
       1000000
 
 
+    const midLimitDiagnostics: any[] = []
+
     const splitPlan: Array<{
       mid: string
       mkey: string
@@ -478,6 +480,14 @@ const ordHp = onlyDigits(customerPhone)
         )
 
 
+      midLimitDiagnostics.push({
+        midLast4: candidateMid.slice(-4),
+        priority: Number(manualMid.priority || 0),
+        monthlyUsed,
+        monthlyLimit: candidateMonthlyLimit,
+        monthlyRemaining
+      })
+
       if (monthlyRemaining <= 0) {
         continue
       }
@@ -539,6 +549,13 @@ const ordHp = onlyDigits(customerPhone)
      * 총 결제금액을 처리할 수 없는 경우
      */
     if (remainingAmount > 0) {
+      console.warn('[NXG MID LIMIT DIAGNOSTIC]', {
+        merchantId: merchantDbId,
+        requestedAmount: goodsAmt,
+        shortageAmount: remainingAmount,
+        mids: midLimitDiagnostics
+      })
+
 
       return res.status(400).json({
         success: false,
