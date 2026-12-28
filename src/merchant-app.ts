@@ -357,6 +357,16 @@ if ((window as any).Capacitor?.isNativePlatform?.()) {
       currentPath === '/merchant-app' ||
       currentPath === '/merchant-app/home'
     ) {
+      // NXG ANDROID EXIT CONFIRM
+      if (
+        currentPath === '/merchant-app/home' &&
+        Capacitor.getPlatform() === 'android'
+      ) {
+        if (window.confirm('종료하시겠습니까?')) {
+          void CapacitorApp.exitApp()
+        }
+      }
+
       return
     }
 
@@ -21487,6 +21497,9 @@ function renderAcademyMobileSms() {
   let expiresAt = ''
   let savedKey = ''
 
+  // NXG SMS DUPLICATE 10S
+  const recentSms = new Map<string, number>()
+
   memberButton.onclick = async () => {
     if (busy) return
 
@@ -21585,6 +21598,16 @@ function renderAcademyMobileSms() {
       name.value.trim(), recipient, goods, price
     ])
 
+    const smsKey = recipient.replace(/\D/g, '') + ':' + price
+
+    if (
+      mode === 'sms' && recipient &&
+      Date.now() - (recentSms.get(smsKey) || 0) < 10000
+    ) {
+      alert('동일한 결제요청입니다. 10초 후 다시 요청해주세요.')
+      return
+    }
+
     busy = true
 
     const controls = [
@@ -21649,6 +21672,10 @@ function renderAcademyMobileSms() {
       status.textContent = ''
 
       if (mode === 'sms') {
+        if (recipient) {
+          recentSms.set(smsKey, Date.now())
+        }
+
         const ios =
           /iPhone|iPad|iPod/i.test(navigator.userAgent) ||
           (navigator.platform === 'MacIntel' &&
@@ -21946,88 +21973,81 @@ function renderMerchantSmsCard() {
 
       
       
-      document
-        .querySelector(
+
+      // NXG SMS DUPLICATE 10S
+      const recentSms = new Map<string, number>()
+
+      const smsSendButton =
+        document.querySelector<HTMLButtonElement>(
           '#mobile-sms-send'
         )
-        ?.addEventListener(
-          'click',
-          async () => {
-      
-            const phone =
-              (
-                document.querySelector<HTMLInputElement>(
-                  '#mobile-sms-phone'
-                )?.value || ''
-              )
-                .replace(
-                  /[^0-9]/g,
-                  ''
-                )
-      
-      
-            if (!phone) {
-      
-              alert(
-                '고객 휴대폰번호를 입력해주세요.'
-              )
-      
-              return
-            }
-      
-      
-            const paymentLink =
-              await createSmsPaymentLink()
-      
-      
-            if (!paymentLink) {
-              return
-            }
-      
-      
-            const amount =
-              Number(
-                document.querySelector<HTMLInputElement>(
-                  '#mobile-sms-amount'
-                )?.value || 0
-              )
-      
-      
-            const message =
-              '[NXG PICK]\n' +
-              merchantName +
-              ' 결제요청\n' +
-              '결제금액: ' +
-              amount.toLocaleString() +
-              '원\n\n' +
-              paymentLink
-      
-      
-            if ((window as any).Capacitor?.isNativePlatform?.()) {
-  try {
-    await (window as any).Capacitor.nativePromise(
-      'NxgSms',
-      'compose',
-      { phone, message }
-    )
-  } catch (error) {
-    console.error('SMS 작성 오류:', error)
-    alert('문자 작성 화면을 열지 못했습니다.')
-  }
-  return
-}
-window.location.href =
-              'sms:' +
-              phone +
-              '?body=' +
-              encodeURIComponent(
-                message
-              )
-      
-          }
+
+      smsSendButton?.addEventListener('click', async () => {
+        if (smsSendButton.disabled) return
+
+        const phone = (
+          document.querySelector<HTMLInputElement>(
+            '#mobile-sms-phone'
+          )?.value || ''
+        ).replace(/[^0-9]/g, '')
+
+        if (!phone) {
+          alert('고객 휴대폰번호를 입력해주세요.')
+          return
+        }
+
+        const amount = Number(
+          document.querySelector<HTMLInputElement>(
+            '#mobile-sms-amount'
+          )?.value || 0
         )
-      
-      
+
+        const smsKey = phone + ':' + amount
+
+        if (
+          Date.now() - (recentSms.get(smsKey) || 0) < 10000
+        ) {
+          alert('동일한 결제요청입니다. 10초 후 다시 요청해주세요.')
+          return
+        }
+
+        smsSendButton.disabled = true
+
+        try {
+          const paymentLink = await createSmsPaymentLink()
+
+          if (!paymentLink) return
+
+          recentSms.set(smsKey, Date.now())
+
+          const message =
+            '[NXG PICK]\n' +
+            merchantName +
+            ' 결제요청\n' +
+            '결제금액: ' +
+            amount.toLocaleString() +
+            '원\n\n' +
+            paymentLink
+
+          if ((window as any).Capacitor?.isNativePlatform?.()) {
+            await (window as any).Capacitor.nativePromise(
+              'NxgSms',
+              'compose',
+              { phone, message }
+            )
+          } else {
+            window.location.href =
+              'sms:' + phone +
+              '?body=' + encodeURIComponent(message)
+          }
+        } catch (error) {
+          console.error('SMS 작성 오류:', error)
+          alert('문자 작성 화면을 열지 못했습니다.')
+        } finally {
+          smsSendButton.disabled = false
+        }
+      })
+
       document
         .querySelector(
           '#mobile-sms-copy'
