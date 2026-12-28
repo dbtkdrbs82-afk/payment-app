@@ -401,7 +401,7 @@ const ordHp = onlyDigits(customerPhone)
             manualMid.monthly_limit ||
             5000000
           ),
-          4000000
+          4800000
         )
 
 
@@ -1439,42 +1439,6 @@ const ordHp = onlyDigits(customerPhone)
           success: false,
           message: '카드 승인은 완료됐지만 SMS 상태 확인이 필요합니다. 다시 결제하지 말고 가맹점에 문의해주세요.'
         })
-      }
-    }
-
-    /* NXG_MANUAL_MID_AUTO_ROTATE */
-
-    if (manualMidRows.length > 1) {
-      try {
-        const reorderResponse = await fetch(
-          supabaseUrl + '/rest/v1/rpc/nxg_manual_mid_reorder',
-          {
-            method: 'POST',
-            headers: supabaseHeaders,
-            signal: AbortSignal.timeout(2500),
-            body: JSON.stringify({
-              p_merchant_id: merchantDbId
-            })
-          }
-        )
-
-        if (reorderResponse.ok) {
-          const reordered = await reorderResponse.json()
-
-          if (Number(reordered?.changed || 0) > 0) {
-            console.log('[NXG MID AUTO ROTATE]', {
-              merchantId: merchantDbId,
-              changed: reordered.changed
-            })
-          }
-        } else {
-          console.warn(
-            '[NXG MID ROTATE FAILED]',
-            reorderResponse.status
-          )
-        }
-      } catch {
-        console.warn('[NXG MID ROTATE SKIPPED]')
       }
     }
 
