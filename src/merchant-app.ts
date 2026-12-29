@@ -21497,8 +21497,6 @@ function renderAcademyMobileSms() {
   let expiresAt = ''
   let savedKey = ''
 
-  // NXG SMS DUPLICATE 10S
-  const recentSms = new Map<string, number>()
 
   memberButton.onclick = async () => {
     if (busy) return
@@ -21598,15 +21596,7 @@ function renderAcademyMobileSms() {
       name.value.trim(), recipient, goods, price
     ])
 
-    const smsKey = recipient.replace(/\D/g, '') + ':' + price
 
-    if (
-      mode === 'sms' && recipient &&
-      Date.now() - (recentSms.get(smsKey) || 0) < 10000
-    ) {
-      alert('동일한 결제요청입니다. 10초 후 다시 요청해주세요.')
-      return
-    }
 
     busy = true
 
@@ -21672,9 +21662,6 @@ function renderAcademyMobileSms() {
       status.textContent = ''
 
       if (mode === 'sms') {
-        if (recipient) {
-          recentSms.set(smsKey, Date.now())
-        }
 
         const ios =
           /iPhone|iPad|iPod/i.test(navigator.userAgent) ||
@@ -21974,8 +21961,6 @@ function renderMerchantSmsCard() {
       
       
 
-      // NXG SMS DUPLICATE 10S
-      const recentSms = new Map<string, number>()
 
       const smsSendButton =
         document.querySelector<HTMLButtonElement>(
@@ -22002,14 +21987,7 @@ function renderMerchantSmsCard() {
           )?.value || 0
         )
 
-        const smsKey = phone + ':' + amount
 
-        if (
-          Date.now() - (recentSms.get(smsKey) || 0) < 10000
-        ) {
-          alert('동일한 결제요청입니다. 10초 후 다시 요청해주세요.')
-          return
-        }
 
         smsSendButton.disabled = true
 
@@ -22018,7 +21996,6 @@ function renderMerchantSmsCard() {
 
           if (!paymentLink) return
 
-          recentSms.set(smsKey, Date.now())
 
           const message =
             '[NXG PICK]\n' +

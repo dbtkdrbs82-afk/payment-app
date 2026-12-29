@@ -240,8 +240,8 @@ export default async function handler(
         product_name: productName,
         amount,
         status: 'pending',
-        // Midnight in Korea: same-day link validity (UTC timestamp).
-        expires_at: new Date(Math.floor((Date.now() + 9 * 3600000) / 86400000) * 86400000 + 86400000 - 9 * 3600000).toISOString()
+        // Long-lived SMS payment link.
+        expires_at: '2099-12-31T14:59:59.000Z'
       })
       .select('expires_at')
       .single()
