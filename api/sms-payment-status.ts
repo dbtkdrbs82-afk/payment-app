@@ -1,3 +1,4 @@
+import { smsFailureMessage } from '../server/sms-payment-failure.js'
 import type {
   VercelRequest,
   VercelResponse
@@ -77,6 +78,7 @@ export default async function handler(
         payment_started_at,
         payment_method,
         product_name,
+        last_failure_reason,
         pg_order_id
       `)
       .eq('token_hash', tokenHash)
@@ -243,16 +245,14 @@ export default async function handler(
       })
     }
 
-    /* NXG_SMS_PROCESSING_REVIEW */
-    if (request.status === 'processing') {
-      const startedAt = new Date(request.payment_started_at || '').getTime()
-      if (!Number.isFinite(startedAt) || Date.now() - startedAt >= 900000) {
-        return res.status(200).json({ success: true, status: 'review' })
-      }
-    }
+    /* NXG SMS STATUS REASON V1 */
+    // Approval status is independent of elapsed time.
     return res.status(200).json({
       success: true,
-      status: request.status
+      status: request.status,
+      failureMessage: request.status === 'pending'
+        ? smsFailureMessage(request.last_failure_reason)
+        : ''
     })
 
   } catch (error) {

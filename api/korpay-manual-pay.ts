@@ -1,3 +1,4 @@
+import { classifySmsFailure, releaseSmsFailure } from '../server/sms-payment-failure.js'
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { createHash, randomBytes } from 'node:crypto'
 
@@ -561,7 +562,9 @@ const ordHp = onlyDigits(customerPhone)
         success: false,
 
         message:
-          '등록된 코페이 수기결제 MID의 월 잔여한도가 부족합니다.',
+          smsRequest
+            ? '승인초과. 가맹점에 문의해 주세요.'
+            : '등록된 코페이 수기결제 MID의 월 잔여한도가 부족합니다.',
 
         resultCode:
           'MONTHLY_LIMIT_EXCEEDED',
@@ -621,7 +624,8 @@ const ordHp = onlyDigits(customerPhone)
             status: 'processing',
             pg_order_id: smsOrderId,
             payment_method: 'manual',
-            payment_started_at: now
+            payment_started_at: now,
+            last_failure_reason: null
           })
         }
       )
@@ -953,6 +957,43 @@ const ordHp = onlyDigits(customerPhone)
         const rollbackErrors =
           await rollbackApprovedSplits()
 
+
+        if (smsRequest) {
+          const failure = classifySmsFailure(
+            korpayData, korpayResponse.status
+          )
+
+          const released =
+            failure &&
+            approvedSplits.length === 0 &&
+            splitPlan.length === 1 &&
+            rollbackErrors.length === 0 &&
+            await releaseSmsFailure({
+              base: supabaseUrl + '/rest/v1',
+              headers: supabaseHeaders,
+              orderId: smsOrderId,
+              merchantId: merchantDbId,
+              amount: goodsAmt,
+              method: 'manual',
+              reason: failure.reason
+            })
+
+          console.warn('[NXG SMS MANUAL FAILURE]', {
+            merchantId: merchantDbId,
+            orderId: smsOrderId,
+            amount: goodsAmt,
+            resultCode: resultCode.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32),
+            reason: failure?.reason || 'unconfirmed',
+            retryAllowed: Boolean(released)
+          })
+
+          return res.status(released ? 400 : 502).json({
+            success: false,
+            message: released && failure
+              ? failure.message
+              : '승인내역 확인이 필요합니다. 중복 결제하지 마세요.'
+          })
+        }
 
         return res.status(
           korpayResponse.ok

@@ -162,7 +162,8 @@ export default async function handler(
           status: 'pending',
           pg_order_id: orderId,
           payment_method: 'mobile',
-          payment_started_at: null
+          payment_started_at: null,
+          last_failure_reason: null
         })
         .eq('token_hash', tokenHash)
         .eq('status', 'pending')

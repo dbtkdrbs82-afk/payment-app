@@ -1,3 +1,4 @@
+import { classifySmsFailure, releaseSmsFailure } from '../server/sms-payment-failure.js'
 // NXG 코페이 온라인 인증결제 콜백. 인증 결과는 승인 결과가 아닙니다.
 const asText = (value) => String(value ?? '').trim()
 
@@ -152,7 +153,7 @@ export default async function handler(req, res) {
       })
       const lock = await fetch(`${base}/sms_payment_requests?${lockQuery}`, {
         method: 'PATCH', headers: { ...headers, Prefer: 'return=representation' },
-        body: JSON.stringify({ status: 'processing', payment_started_at: now })
+        body: JSON.stringify({ status: 'processing', payment_started_at: now, last_failure_reason: null })
       })
       if (!lock.ok) return replyPage(res, '결제 상태 확인 필요', '결제 승인 준비를 확인할 수 없습니다. 문자 링크에서 상태를 확인해 주세요.', 503)
       const locked = await lock.json()
@@ -177,6 +178,53 @@ export default async function handler(req, res) {
     const result = await response.json().catch(() => ({}))
     if (!response.ok || asText(result.resultCode) !== '3001') {
       console.error('[Korpay] 승인 거절', response.status, asText(result.resultCode))
+      if (orderId.startsWith('SMSKORPAY')) {
+        console.warn('[NXG SMS ONLINE FAILURE]', {
+          merchantId,
+          orderId,
+          amount: expectedAmount,
+          httpStatus: response.status,
+          resultCode: asText(result.resultCode).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32)
+        })
+      }
+      if (orderId.startsWith('SMSKORPAY')) {
+        const failure = classifySmsFailure(
+          result, response.status
+        )
+
+        const released = failure &&
+          await releaseSmsFailure({
+            base,
+            headers,
+            orderId,
+            merchantId,
+            amount: expectedAmount,
+            method: 'mobile',
+            reason: failure.reason
+          })
+
+        console.warn('[NXG SMS ONLINE RETRY]', {
+          merchantId,
+          orderId,
+          reason: failure?.reason || 'unconfirmed',
+          retryAllowed: Boolean(released)
+        })
+
+        if (released) {
+          return replyPage(
+            res, '결제 승인 실패',
+            failure.message + ' 문자 링크를 다시 열어주세요.',
+            400
+          )
+        }
+
+        return replyPage(
+          res, '승인내역 확인 필요',
+          '승인내역 확인이 필요합니다. 중복 결제하지 마세요.',
+          502
+        )
+      }
+
       return replyPage(res, '결제 승인 실패', '코페이 승인에 실패했습니다. 관리자에게 확인해 주세요.', 400)
     }
 

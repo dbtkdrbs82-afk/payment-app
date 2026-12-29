@@ -1444,6 +1444,7 @@ document.querySelector<HTMLButtonElement>('#message-view-button')!
     value.replace(/[^\uAC00-\uD7A3A-Za-z0-9 ]/g, ' ').trim().slice(0, 50) || 'NXG PICK'
   let smsManualEnabled = false
   let smsPaymentStatus = 'pending'
+  let smsLastFailureMessage = ''
   let smsManualCompletion: { amount: number; callNumber: number | null } | null = null
 
   if (paymentToken) {
@@ -1467,7 +1468,13 @@ document.querySelector<HTMLButtonElement>('#message-view-button')!
       smsPaymentStatus =
         response.ok && result.success === true
           ? String(result.status || 'review')
-          : 'review'
+          : [400, 404].includes(response.status)
+            ? 'invalid'
+            : 'unavailable'
+
+      if (response.ok && smsPaymentStatus === 'pending') {
+        smsLastFailureMessage = String(result.failureMessage || '')
+      }
 
       if (smsPaymentStatus === 'paid' && (result.manualCompletion || result.receiptAmount)) {
         const verifiedAmount = Number(result.manualCompletion?.amount ?? result.receiptAmount)
@@ -1482,29 +1489,11 @@ document.querySelector<HTMLButtonElement>('#message-view-button')!
 
     } catch (error) {
       console.error('SMS 결제 상태 확인 오류:', error)
-      smsPaymentStatus = 'review'
+      smsPaymentStatus = 'unavailable'
     }
   }
 
-  /* NXG_SMS_TOKEN_ONLY */
-const smsPaymentNotice =
-  !paymentToken
-    ? '기존 결제링크는 사용할 수 없습니다. 가맹점에 새 결제링크를 요청해주세요.'
-    :
-    smsPaymentStatus === 'paid'
-      ? '이미 결제가 완료된 요청입니다.'
-      : smsPaymentStatus === 'processing'
-        ? '결제 진행 중입니다. 중복 결제하지 마세요.'
-        : smsPaymentStatus === 'expired'
-          ? '사용 기간이 만료된 결제 링크입니다.'
-          : smsPaymentStatus === 'canceled'
-            ? '취소된 결제요청입니다.'
-            : smsPaymentStatus === 'review'
-              ? '결제 상태 확인이 필요합니다. 가맹점에 문의해 주세요.'
-              : '결제정보를 확인할 수 없습니다.'
-
-
-  let merchantId = paymentToken
+    let merchantId = paymentToken
     ? 0
     : Number(params.get('merchantId') || 0)
 
@@ -1562,8 +1551,26 @@ const smsPaymentNotice =
 
     } catch (error) {
       console.error('SMS 링크 조회 오류:', error)
+      smsPaymentStatus = 'unavailable'
     }
   }
+
+
+  /* NXG SMS CUSTOMER ERROR MESSAGES */
+  const smsNotices: Record<string, string> = {
+    paid: '이미 결제가 완료되었습니다.',
+    processing: '승인내역 확인이 필요합니다. 중복 결제하지 마세요.',
+    expired: '결제링크가 만료되었습니다. 가맹점에 문의해 주세요.',
+    canceled: '취소된 결제요청입니다.',
+    invalid: '유효하지 않은 결제링크입니다.',
+    unavailable: '결제정보 조회에 실패했습니다. 가맹점에 문의해 주세요.',
+    review: '결제 승인내역을 확인할 수 없습니다. 중복 결제하지 마세요.'
+  }
+
+  const smsPaymentNotice = !paymentToken
+    ? '유효하지 않은 결제링크입니다.'
+    : smsNotices[smsPaymentStatus] ||
+      '결제정보를 확인할 수 없습니다.'
 
   if (paymentToken && smsPaymentStatus === 'paid' && smsManualCompletion) {
     renderNxgSmsPaid(app, smsManualCompletion.amount, paymentToken)
@@ -1664,6 +1671,8 @@ const paymentMerchant = merchantRow
             <h1>
               결제하기
             </h1>
+
+            ${smsLastFailureMessage ? '<p role="status" style="color:#b91c1c">' + smsEscapeHtml(smsLastFailureMessage) + '</p>' : ''}
 
             <p>
               <strong>
