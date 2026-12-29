@@ -1724,12 +1724,6 @@ ${smsManualEnabled ? `
     <option value="04">4개월</option>
     <option value="05">5개월</option>
     <option value="06">6개월</option>
-    <option value="07">7개월</option>
-    <option value="08">8개월</option>
-    <option value="09">9개월</option>
-    <option value="10">10개월</option>
-    <option value="11">11개월</option>
-    <option value="12">12개월</option>
   </select>
   <button id="sms-manual-submit" type="button">결제하기</button>
 </div>
@@ -1763,7 +1757,7 @@ ${smsManualEnabled ? `
           const year = yearInput?.value || ''
           const expiryYymm = year + month
           const installment = document.querySelector<HTMLSelectElement>('#sms-card-installment')?.value || '00'
-          if (!/^\d{13,19}$/.test(cardNumber) || !/^(0[1-9]|1[0-2])$/.test(month) || !/^\d{2}$/.test(year) || !/^(00|0[2-9]|1[0-2])$/.test(installment)) {
+          if (!/^\d{13,19}$/.test(cardNumber) || !/^(0[1-9]|1[0-2])$/.test(month) || !/^\d{2}$/.test(year) || !/^(00|0[2-6])$/.test(installment)) {
             alert('카드번호·유효기간·할부개월을 확인해주세요.')
             return
           }
@@ -40739,7 +40733,6 @@ if (cardOpenMode === 'cash') {
         <option value="4">4개월</option>
         <option value="5">5개월</option>
         <option value="6">6개월</option>
-        <option value="12">12개월</option>
       </select>
 
       <button id="manual-payment-submit" class="merchant-save-btn">
@@ -41183,12 +41176,6 @@ if (cardOpenMode === 'cash') {
     <option value="04">4개월</option>
     <option value="05">5개월</option>
     <option value="06">6개월</option>
-    <option value="07">7개월</option>
-    <option value="08">8개월</option>
-    <option value="09">9개월</option>
-    <option value="10">10개월</option>
-    <option value="11">11개월</option>
-    <option value="12">12개월</option>
   </select>
 
   <label>상품명</label>

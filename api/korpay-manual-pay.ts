@@ -105,6 +105,14 @@ export default async function handler(
     }
 
 const quotaMon = onlyDigits(installment || '00').padStart(2, '0')
+
+if (!/^(00|0[2-6])$/.test(quotaMon)) {
+  return res.status(400).json({
+    success: false,
+    message: '할부결제는 최대 6개월까지 가능합니다.'
+  })
+}
+
 const ordHp = onlyDigits(customerPhone)
 
     if (!Number.isInteger(merchantDbId) || merchantDbId <= 0) {
