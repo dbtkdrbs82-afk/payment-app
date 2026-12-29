@@ -68,21 +68,10 @@ export default async function handler(
       .update(token)
       .digest('hex')
 
-    const { data: request, error } = await supabase
-      .from('sms_payment_requests')
-      .select(`
-        merchant_id,
-        amount,
-        status,
-        expires_at,
-        payment_started_at,
-        payment_method,
-        product_name,
-        last_failure_reason,
-        pg_order_id
-      `)
-      .eq('token_hash', tokenHash)
-      .maybeSingle()
+    const { data: request, error } =
+      await supabase.rpc('nxg_sms_retry_access', {
+        p_token_hash: tokenHash
+      })
 
     if (error) {
       throw error
@@ -98,7 +87,7 @@ export default async function handler(
     const orderId = String(request.pg_order_id || '')
 
     // 실제 저장된 승인내역을 최우선으로 확인
-    if (orderId) {
+    if (orderId && request.payment_id != null) {
       const pgCompany = orderId.startsWith('SMSKORPAY')
         ? '코페이'
         : orderId.startsWith('SMSTOSS')
@@ -116,7 +105,7 @@ export default async function handler(
         await supabase
           .from('payments')
           .select('id,amount,status,pg_company')
-          .eq('order_id', orderId)
+          .eq('id', request.payment_id)
           .eq('merchant_id', request.merchant_id)
           .limit(2)
 
@@ -147,7 +136,6 @@ export default async function handler(
               .select('amount,approval_number,card_number,card_company,installment_months,approved_at,created_at,pg_company')
               .eq('id', payment.id)
               .eq('merchant_id', request.merchant_id)
-              .eq('order_id', orderId)
               .eq('status', 'paid')
               .eq('pg_company', pgCompany)
               .eq('amount', request.amount)

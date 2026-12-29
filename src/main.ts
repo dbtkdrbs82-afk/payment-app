@@ -1559,12 +1559,12 @@ document.querySelector<HTMLButtonElement>('#message-view-button')!
   /* NXG SMS CUSTOMER ERROR MESSAGES */
   const smsNotices: Record<string, string> = {
     paid: '이미 결제가 완료되었습니다.',
-    processing: '승인내역 확인이 필요합니다. 중복 결제하지 마세요.',
+    processing: '문자 결제링크를 다시 열어주세요.',
     expired: '결제링크가 만료되었습니다. 가맹점에 문의해 주세요.',
     canceled: '취소된 결제요청입니다.',
     invalid: '유효하지 않은 결제링크입니다.',
     unavailable: '결제정보 조회에 실패했습니다. 가맹점에 문의해 주세요.',
-    review: '결제 승인내역을 확인할 수 없습니다. 중복 결제하지 마세요.'
+    review: '결제정보를 확인할 수 없습니다. 가맹점에 문의해 주세요.'
   }
 
   const smsPaymentNotice = !paymentToken
@@ -1770,11 +1770,15 @@ ${smsManualEnabled ? `
               body: JSON.stringify({ smsToken: paymentToken, cardNumber, expiryYymm, installment })
             })
             const result = await response.json().catch(() => null)
-            if (!response.ok || result?.success !== true) throw new Error(result?.message || '승인 결과를 확인하지 못했습니다. 재결제하지 말고 가맹점에 문의해주세요.')
+            if (result?.status === 'paid') {
+              location.reload()
+              return
+            }
+            if (!response.ok || result?.success !== true) throw new Error(result?.message || '카드 승인내역 확인 후 다시 시도해 주세요.')
             alert('수기결제가 승인되었습니다.')
             location.reload()
           } catch (error) {
-            alert(error instanceof Error ? error.message : '승인 결과가 확인되지 않았습니다. 재결제하지 말고 가맹점에 문의해주세요.')
+            alert(error instanceof Error ? error.message : '카드 승인내역 확인 후 다시 시도해 주세요.')
           } finally {
             manualButton.disabled = false
           }

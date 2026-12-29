@@ -64,17 +64,10 @@ export default async function handler(
       .update(token)
       .digest('hex')
 
-    const { data: request, error } = await supabase
-      .from('sms_payment_requests')
-      .select(`
-        merchant_id,
-        product_name,
-        amount,
-        status,
-        expires_at
-      `)
-      .eq('token_hash', tokenHash)
-      .maybeSingle()
+    const { data: request, error } =
+      await supabase.rpc('nxg_sms_retry_access', {
+        p_token_hash: tokenHash
+      })
 
     if (error) {
       return res.status(500).json({

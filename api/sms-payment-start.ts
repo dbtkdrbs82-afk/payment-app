@@ -85,17 +85,9 @@ export default async function handler(
       .digest('hex')
 
     const { data: request, error: readError } =
-      await supabase
-        .from('sms_payment_requests')
-        .select(`
-          merchant_id,
-          product_name,
-          amount,
-          status,
-          expires_at
-        `)
-        .eq('token_hash', tokenHash)
-        .maybeSingle()
+      await supabase.rpc('nxg_sms_retry_access', {
+        p_token_hash: tokenHash
+      })
 
     if (readError || !request) {
       return res.status(404).json({
@@ -154,27 +146,11 @@ export default async function handler(
       randomBytes(12).toString('hex')
 
     const { data: started, error: startError } =
-      await supabase
-        .from('sms_payment_requests')
-        .update({
-          // Opening the authentication window is not a card approval.
-          // A new attempt may replace this order while the request is pending.
-          status: 'pending',
-          pg_order_id: orderId,
-          payment_method: 'mobile',
-          payment_started_at: null,
-          last_failure_reason: null
-        })
-        .eq('token_hash', tokenHash)
-        .eq('status', 'pending')
-        .gt('expires_at', new Date().toISOString())
-        .select(`
-          merchant_id,
-          product_name,
-          amount,
-          pg_order_id
-        `)
-        .maybeSingle()
+      await supabase.rpc('nxg_sms_retry_access', {
+        p_token_hash: tokenHash,
+        p_new_order_id: orderId,
+        p_method: 'mobile'
+      })
 
     if (startError) {
       console.error(
@@ -188,10 +164,15 @@ export default async function handler(
       })
     }
 
-    if (!started) {
+    if (!started ||
+        started.status !== 'pending' ||
+        started.pg_order_id !== orderId ||
+        started.payment_method !== 'mobile' ||
+        Number(started.merchant_id) !== Number(request.merchant_id) ||
+        Number(started.amount) !== Number(request.amount)) {
       return res.status(409).json({
         success: false,
-        message: '이미 다른 결제가 진행 중입니다.'
+        message: '문자 결제링크를 다시 열어주세요.'
       })
     }
 

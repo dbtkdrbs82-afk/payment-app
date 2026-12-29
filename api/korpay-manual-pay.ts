@@ -62,6 +62,31 @@ export default async function handler(
     let smsRequest: { merchant_id: number; product_name: string; amount: number } | null = null
     let smsTokenHash = ''
     let smsOrderId = ''
+
+    async function smsRetryAccess(orderId?: string) {
+      const response = await fetch(
+        supabaseUrl + '/rest/v1/rpc/nxg_sms_retry_access',
+        {
+          method: 'POST',
+          headers: {
+            apikey: serviceRoleKey!,
+            Authorization: 'Bearer ' + serviceRoleKey,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            p_token_hash: smsTokenHash,
+            p_new_order_id: orderId || null,
+            p_method: orderId ? 'manual' : null
+          })
+        }
+      )
+
+      if (!response.ok) {
+        throw new Error('SMS retry access failed')
+      }
+
+      return await response.json()
+    }
     let merchantDbId = Number(merchantId)
     let goodsAmt = Number(amount)
     let effectiveGoodsName = String(goodsName || '').trim()
@@ -76,15 +101,15 @@ export default async function handler(
         return res.status(400).json({success: false, message: 'SMS 결제링크가 올바르지 않습니다.'})
       }
       smsTokenHash = createHash('sha256').update(smsToken).digest('hex')
-      const requestResponse = await fetch(
-        supabaseUrl + '/rest/v1/sms_payment_requests' +
-        '?select=merchant_id,product_name,amount,status,expires_at' +
-        '&token_hash=eq.' + encodeURIComponent(smsTokenHash) + '&limit=1',
-        {headers: {apikey: serviceRoleKey, Authorization: 'Bearer ' + serviceRoleKey}}
-      )
-      if (!requestResponse.ok) return res.status(500).json({success:false,message:'SMS 결제정보를 확인하지 못했습니다.'})
-      const requests = await requestResponse.json()
-      const request = Array.isArray(requests) ? requests[0] : null
+      const request = await smsRetryAccess()
+
+      if (request?.status === 'paid') {
+        return res.status(409).json({
+          success: false,
+          status: 'paid',
+          message: '이미 결제가 완료되었습니다.'
+        })
+      }
       if (!request || request.status !== 'pending' ||
           !request.expires_at || new Date(request.expires_at).getTime() <= Date.now()) {
         return res.status(409).json({success:false,message:'이미 진행 중이거나 만료된 결제링크입니다.'})
@@ -620,29 +645,27 @@ const ordHp = onlyDigits(customerPhone)
 
     if (smsRequest) {
       smsOrderId = 'SMSKORPAY' + randomBytes(12).toString('hex')
-      const now = new Date().toISOString()
-      const lockResponse = await fetch(
-        supabaseUrl + '/rest/v1/sms_payment_requests' +
-        '?token_hash=eq.' + encodeURIComponent(smsTokenHash) +
-        '&status=eq.pending&expires_at=gt.' + encodeURIComponent(now),
-        {
-          method: 'PATCH',
-          headers: {...supabaseHeaders, Prefer: 'return=representation'},
-          body: JSON.stringify({
-            status: 'processing',
-            pg_order_id: smsOrderId,
-            payment_method: 'manual',
-            payment_started_at: now,
-            last_failure_reason: null
-          })
-        }
-      )
-      if (!lockResponse.ok) {
-        return res.status(500).json({success:false,message:'SMS 결제 시작을 저장하지 못했습니다.'})
+
+      const attempt = await smsRetryAccess(smsOrderId)
+
+      if (attempt?.status === 'paid') {
+        return res.status(409).json({
+          success: false,
+          status: 'paid',
+          message: '이미 결제가 완료되었습니다.'
+        })
       }
-      const locked = await lockResponse.json()
-      if (!Array.isArray(locked) || locked.length !== 1) {
-        return res.status(409).json({success:false,message:'이미 다른 결제가 진행 중입니다.'})
+
+      if (!attempt ||
+          attempt.status !== 'processing' ||
+          attempt.pg_order_id !== smsOrderId ||
+          attempt.payment_method !== 'manual' ||
+          Number(attempt.merchant_id) !== merchantDbId ||
+          Number(attempt.amount) !== goodsAmt) {
+        return res.status(409).json({
+          success: false,
+          message: '문자 결제링크를 다시 열어주세요.'
+        })
       }
     }
 
@@ -894,6 +917,40 @@ const ordHp = onlyDigits(customerPhone)
       }
 
 
+      if (smsRequest) {
+        const attemptQuery = new URLSearchParams({
+          order_id: 'eq.' + smsOrderId,
+          token_hash: 'eq.' + smsTokenHash,
+          merchant_id: 'eq.' + merchantDbId,
+          amount: 'eq.' + goodsAmt,
+          select: 'order_id'
+        })
+
+        const tracked = await fetch(
+          supabaseUrl + '/rest/v1/nxg_sms_payment_attempts?' + attemptQuery,
+          {
+            method: 'PATCH',
+            headers: {
+              ...supabaseHeaders,
+              Prefer: 'return=representation'
+            },
+            body: JSON.stringify({
+              pg_order_no: ordNo,
+              pg_mid: split.mid
+            })
+          }
+        )
+
+        const rows = tracked.ok ? await tracked.json() : []
+
+        if (!Array.isArray(rows) || rows.length !== 1) {
+          return res.status(503).json({
+            success: false,
+            message: '결제 준비에 실패했습니다. 다시 시도해 주세요.'
+          })
+        }
+      }
+
       const korpayResponse =
         await fetch(
           korpayUrl,
@@ -997,9 +1054,8 @@ const ordHp = onlyDigits(customerPhone)
 
           return res.status(released ? 400 : 502).json({
             success: false,
-            message: released && failure
-              ? failure.message
-              : '승인내역 확인이 필요합니다. 중복 결제하지 마세요.'
+            message: failure?.message ||
+              '결제 결과를 확인하지 못했습니다. 카드 승인내역 확인 후 다시 시도해 주세요.'
           })
         }
 
@@ -1488,22 +1544,13 @@ const ordHp = onlyDigits(customerPhone)
 
 
     if (smsRequest) {
-      // 결제내역이 저장된 뒤에만 SMS 링크를 완료 처리한다.
-      const finishResponse = await fetch(
-        supabaseUrl + '/rest/v1/sms_payment_requests' +
-        '?token_hash=eq.' + encodeURIComponent(smsTokenHash) +
-        '&pg_order_id=eq.' + encodeURIComponent(smsOrderId) + '&status=eq.processing',
-        {
-          method: 'PATCH',
-          headers: {...supabaseHeaders, Prefer: 'return=representation'},
-          body: JSON.stringify({status:'paid',paid_at:new Date().toISOString()})
-        }
-      )
-      const finished = finishResponse.ok ? await finishResponse.json() : []
-      if (!Array.isArray(finished) || finished.length !== 1) {
+      const completed = await smsRetryAccess().catch(() => null)
+
+      if (completed?.status !== 'paid' ||
+          completed.payment_id == null) {
         return res.status(502).json({
           success: false,
-          message: '카드 승인은 완료됐지만 SMS 상태 확인이 필요합니다. 다시 결제하지 말고 가맹점에 문의해주세요.'
+          message: '카드 승인은 완료되었습니다. 문자 링크에서 승인내역을 확인해 주세요.'
         })
       }
     }

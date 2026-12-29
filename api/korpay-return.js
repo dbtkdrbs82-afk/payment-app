@@ -220,7 +220,7 @@ export default async function handler(req, res) {
 
         return replyPage(
           res, '승인내역 확인 필요',
-          '승인내역 확인이 필요합니다. 중복 결제하지 마세요.',
+          '카드 승인내역을 확인한 후 문자 링크를 다시 열어주세요.',
           502
         )
       }
