@@ -85,6 +85,8 @@ export default async function handler(
   const origin = String(req.headers.origin || '')
   const allowed = [
     BASE_URL,
+    'https://payment-app-ybtf.vercel.app',
+    'https://payment-app-lv6a.vercel.app',
     'https://localhost',
     'http://localhost',
     'capacitor://localhost'
