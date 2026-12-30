@@ -24301,7 +24301,7 @@ if (isBeauty) {
   merchantMenu = `
     <button id="merchant-sms-payment-tab">SMS결제</button>
     <button id="merchant-order-tab">결제내역 관리</button>
-    <button id="nxg-mall-payment-copy">쇼핑몰 결제 링크</button>
+    <button id="nxg-mall-payment-copy">고객 주문조회 링크</button>
     <button id="nxg-mall-cancel-copy">취소관리 링크 복사</button>
     <button id="nxg-mall-orders-open">쇼핑몰 주문관리</button>
   `

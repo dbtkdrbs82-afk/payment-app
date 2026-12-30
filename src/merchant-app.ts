@@ -1944,7 +1944,7 @@ if (merchantType === '온라인 쇼핑몰') {
       class="merchant-mobile-menu-card"
       data-menu="mall-payment-copy">
       <span class="merchant-mobile-menu-icon">&#128279;</span>
-      <strong>쇼핑몰 결제 링크</strong>
+      <strong>고객 주문조회 링크</strong>
     </button>
     <button type="button"
       class="merchant-mobile-menu-card"
