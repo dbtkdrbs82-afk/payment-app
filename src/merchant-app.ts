@@ -1,3 +1,4 @@
+import { openNxgMallOrders } from './nxg-mall-orders'
 import { Capacitor, registerPlugin } from '@capacitor/core'
 import { App as CapacitorApp } from '@capacitor/app';
 import { nxgNotifyCustomerPickup } from './nxg-customer-pickup'
@@ -1951,6 +1952,13 @@ if (merchantType === '온라인 쇼핑몰') {
       <span class="merchant-mobile-menu-icon">&#128203;</span>
       <strong>취소관리 링크 복사</strong>
     </button>
+    <button type="button"
+      class="merchant-mobile-menu-card"
+      data-menu="mall-orders">
+      <span class="merchant-mobile-menu-icon">&#128230;</span>
+      <strong>쇼핑몰 주문관리</strong>
+      <small>상품 및 배송정보</small>
+    </button>
   `
 
 } else if (isManualPayment) {
@@ -3110,6 +3118,12 @@ try {
         const menu =
           button.dataset.menu || ''
 
+
+        
+        if (menu === 'mall-orders') {
+          void openNxgMallOrders(nxgCancelHeaders)
+          return
+        }
 
         if (menu === 'mall-payment-copy') {
           const link = 'https://app.nxgsoft.co.kr/mall-checkout?merchant_id=' + merchantId

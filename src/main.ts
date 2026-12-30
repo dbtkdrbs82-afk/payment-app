@@ -1,3 +1,4 @@
+import { openNxgMallOrders } from './nxg-mall-orders'
 /* NXG_TERMINAL_MID_2 */
 import { mountNxgReceiptShare } from './nxg-receipt-share'
 import { nxgPickupOrderTail, nxgPrepareCustomerPickup, nxgEnableCustomerPickupPush, nxgNotifyCustomerPickup } from './nxg-customer-pickup'
@@ -1426,131 +1427,290 @@ document.querySelector<HTMLButtonElement>('#message-view-button')!
 
 } else if (path === '/mall-checkout') {
 
-  // NXG_MALL_CUSTOMER_CHECKOUT
-  const params = new URLSearchParams(location.search)
-  const merchantId = Number(params.get('merchant_id'))
+  // NXG MALL DELIVERY CHECKOUT
+
+  const token = new URLSearchParams(
+    location.hash.slice(1)
+  ).get('t') || ''
+
+  const merchantId = Number(
+    new URLSearchParams(location.search).get('merchant_id')
+  )
+
+  const storageKey = 'nxg_mall_guest_token'
+
+  let guestToken = ''
+
+  try {
+    guestToken = localStorage.getItem(storageKey) || ''
+  } catch {}
+
+  if (!/^[a-zA-Z0-9_-]{32,64}$/.test(guestToken)) {
+    guestToken = Array.from(
+      crypto.getRandomValues(new Uint8Array(24))
+    ).map(n => n.toString(16).padStart(2, '0')).join('')
+
+    try {
+      localStorage.setItem(storageKey, guestToken)
+    } catch {}
+  }
+
+  const api = async (action: string, extra: any = {}) => {
+    const response = await fetch('/api/mall-checkout', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action, token, guestToken, ...extra
+      })
+    })
+
+    const data = await response.json()
+
+    if (!response.ok || !data.success) {
+      throw new Error(data.message || '요청에 실패했습니다.')
+    }
+
+    return data
+  }
+
+  const won = (value: any) =>
+    Number(value || 0).toLocaleString('ko-KR') + '원'
 
   app.innerHTML =
-    '<div class="page">' +
-      '<div class="payment-card">' +
-        '<h1>NXG PICK</h1>' +
-        '<h2 id="mall-merchant-name">온라인 쇼핑몰 결제</h2>' +
-        '<p id="mall-message">결제정보를 확인하고 있습니다.</p>' +
-        '<div id="mall-product-list"></div>' +
-      '</div>' +
-    '</div>'
+    '<div style="max-width:520px;margin:20px auto;padding:20px">' +
+    '<h1>NXG PICK</h1>' +
+    '<h2 id="mall-name">온라인 쇼핑몰 결제</h2>' +
+    '<p id="mall-msg"></p>' +
+    '<div id="mall-order"></div>' +
+    '<form id="mall-delivery" hidden>' +
+    '<h3>주문자 정보</h3>' +
+    '<label>주문자명</label><input name="buyerName" required>' +
+    '<label>휴대폰 번호</label><input name="buyerPhone" type="tel" required>' +
+    '<h3>배송정보</h3>' +
+    '<label><input type="checkbox" id="mall-same"> 주문자와 수령인 동일</label>' +
+    '<label>수령인</label><input name="receiverName" required>' +
+    '<label>수령인 연락처</label><input name="receiverPhone" type="tel" required>' +
+    '<label>우편번호</label><input name="postcode" required>' +
+    '<button type="button" id="mall-address-search">주소 검색</button>' +
+    '<label>기본 주소</label><input name="address" required>' +
+    '<label>상세 주소</label><input name="detailAddress">' +
+    '<label>배송 요청사항</label><input name="request">' +
+    '<p><label><input type="checkbox" name="consent" required> ' +
+    '주문 처리 및 배송을 위한 개인정보 수집·이용에 동의합니다.</label></p>' +
+    '<p><a href="/privacy" target="_blank" rel="noopener">개인정보처리방침</a></p>' +
+    '<button type="submit" id="mall-pay">결제하기</button>' +
+    '</form>' +
+    '<button type="button" id="mall-resume" hidden>결제 계속하기</button>' +
+    '<hr><button type="button" id="mall-history">이전 주문내역</button>' +
+    '<div id="mall-history-list"></div></div>'
 
-  const message =
-    document.querySelector<HTMLElement>('#mall-message')!
+  const form = document.querySelector<HTMLFormElement>(
+    '#mall-delivery'
+  )!
 
-  const list =
-    document.querySelector<HTMLElement>('#mall-product-list')!
+  const msg = document.querySelector<HTMLElement>('#mall-msg')!
+  const orderBox = document.querySelector<HTMLElement>('#mall-order')!
+  const resume = document.querySelector<HTMLButtonElement>('#mall-resume')!
 
-  const nameBox =
-    document.querySelector<HTMLElement>('#mall-merchant-name')!
+  form.querySelectorAll<HTMLInputElement>('input:not([type="checkbox"])')
+    .forEach(input => {
+      input.style.cssText =
+        'display:block;width:100%;box-sizing:border-box;' +
+        'padding:12px;margin:6px 0 14px;border:1px solid #ccc;border-radius:8px'
+    })
 
-  if (!Number.isSafeInteger(merchantId) || merchantId <= 0) {
-    message.textContent = '올바르지 않은 결제주소입니다.'
-  } else {
-    try {
-      const response = await fetch(
-        '/api/mall-checkout?merchantId=' + merchantId,
-        { cache: 'no-store' }
-      )
+  app.querySelectorAll<HTMLButtonElement>('button')
+    .forEach(button => {
+      button.style.cssText =
+        'width:100%;padding:14px;margin:8px 0;' +
+        'border:0;border-radius:8px;background:#174981;color:white'
+    })
 
-      const info = await response.json()
+  const field = (name: string) =>
+    form.elements.namedItem(name) as HTMLInputElement
 
-      if (response.status === 503) {
-        message.textContent = '현재 결제 서비스 준비중입니다.'
-      } else if (!response.ok || !info.success) {
-        message.textContent = '결제정보를 확인할 수 없습니다.'
-      } else {
-        nameBox.textContent = String(info.merchantName || '')
-
-        message.textContent = '결제하실 상품을 선택해주세요.'
-
-        const products = Array.isArray(info.products)
-          ? info.products : []
-
-        if (!products.length) {
-          message.textContent = '등록된 결제 상품이 없습니다.'
-        }
-
-        let busy = false
-
-        for (const product of products) {
-
-          const productId = String(product.id || '')
-          const price = Number(product.price)
-
-          if (
-            !/^[0-9a-f-]{36}$/i.test(productId) ||
-            !Number.isSafeInteger(price) ||
-            price < 100
-          ) continue
-
-          const button = document.createElement('button')
-
-          button.type = 'button'
-          button.style.cssText =
-            'width:100%;margin:8px 0;padding:16px;'
-
-          button.textContent =
-            String(product.product_name || '') +
-            ' / ' + price.toLocaleString('ko-KR') + '원'
-
-          list.appendChild(button)
-
-          button.addEventListener('click', async () => {
-            if (busy) return
-
-            busy = true
-
-            list.querySelectorAll('button')
-              .forEach(b => b.disabled = true)
-
-            try {
-              const result = await fetch('/api/mall-checkout', {
-                method: 'POST',
-                headers: {
-                  'Content-Type': 'application/json'
-                },
-                body: JSON.stringify({
-                  merchantId,
-                  productId
-                })
-              })
-
-              const data = await result.json()
-
-              if (
-                !result.ok ||
-                !data.success ||
-                !/^\/pay\?t=[A-Za-z0-9_-]{32}$/.test(
-                  String(data.paymentLink || '')
-                )
-              ) {
-                throw new Error('Checkout failed')
-              }
-
-              location.assign(data.paymentLink)
-
-            } catch {
-              message.textContent =
-                '결제정보 생성에 실패했습니다.'
-
-              busy = false
-
-              list.querySelectorAll('button')
-                .forEach(b => b.disabled = false)
-            }
-          })
-        }
-      }
-    } catch {
-      message.textContent =
-        '결제정보를 불러오지 못했습니다.'
+  function copyReceiver() {
+    if (document.querySelector<HTMLInputElement>('#mall-same')!.checked) {
+      field('receiverName').value = field('buyerName').value
+      field('receiverPhone').value = field('buyerPhone').value
     }
+  }
+
+  form.addEventListener('input', copyReceiver)
+
+  document.querySelector('#mall-same')
+    ?.addEventListener('change', copyReceiver)
+
+  document.querySelector('#mall-address-search')
+    ?.addEventListener('click', () => {
+
+      const daum = (window as any).daum
+
+      if (!daum?.Postcode) {
+        msg.textContent = '주소를 직접 입력해주세요.'
+        return
+      }
+
+      new daum.Postcode({
+        oncomplete: (data: any) => {
+          field('postcode').value = data.zonecode
+          field('address').value =
+            data.roadAddress || data.jibunAddress
+          field('detailAddress').focus()
+        }
+      }).open()
+    })
+
+  function showOrder(target: HTMLElement, order: any) {
+
+    const card = document.createElement('div')
+    card.style.cssText =
+      'padding:16px;margin:12px 0;border:1px solid #ddd;border-radius:10px'
+
+    const add = (value: string) => {
+      const p = document.createElement('p')
+      p.textContent = value
+      card.appendChild(p)
+    }
+
+    add('주문번호: ' + order.orderId)
+
+    for (const item of order.items || []) {
+      add(
+        item.name + ' × ' + item.quantity +
+        ' / ' + won(item.price * item.quantity)
+      )
+    }
+
+    add('상품금액: ' + won(order.productAmount))
+    add('배송비: ' + won(order.shippingFee))
+    add('할인금액: ' + won(order.discountAmount))
+    add('총 결제금액: ' + won(order.amount))
+
+    const statuses: Record<string, string> = {
+      pending: '결제대기',
+      processing: '결제확인중',
+      paid: '결제완료',
+      canceled: '취소완료',
+      cancelled: '취소완료',
+      review: '확인필요'
+    }
+
+    add('상태: ' + (statuses[order.status] || order.status || ''))
+
+    target.appendChild(card)
+  }
+
+  let busy = false
+
+  async function pay(extra: any = {}) {
+
+    if (busy) return
+    busy = true
+
+    try {
+      const data = await api('pay', extra)
+
+      if (!/^\/pay\?t=[A-Za-z0-9_-]{32}$/.test(
+        String(data.paymentLink || '')
+      )) {
+        throw new Error('결제주소 오류')
+      }
+
+      location.assign(data.paymentLink)
+
+    } catch (error) {
+      msg.textContent = error instanceof Error
+        ? error.message : '결제 연결에 실패했습니다.'
+      busy = false
+    }
+  }
+
+  form.addEventListener('submit', event => {
+    event.preventDefault()
+
+    const delivery: Record<string, string> = {}
+
+    for (const name of [
+      'buyerName', 'buyerPhone',
+      'receiverName', 'receiverPhone',
+      'postcode', 'address',
+      'detailAddress', 'request'
+    ]) {
+      delivery[name] = field(name).value.trim()
+    }
+
+    void pay({
+      delivery,
+      consent: field('consent').checked
+    })
+  })
+
+  resume.addEventListener('click', () => {
+    void pay()
+  })
+
+  document.querySelector('#mall-history')
+    ?.addEventListener('click', async () => {
+
+      const list = document.querySelector<HTMLElement>(
+        '#mall-history-list'
+      )!
+
+      list.textContent = '주문내역 확인중입니다.'
+
+      try {
+        const data = await api('history')
+        list.textContent = ''
+
+        const orders = (data.orders || []).filter(
+          (order: any) => !merchantId ||
+            Number(order.merchantId) === merchantId
+        )
+
+        for (const order of orders) {
+          showOrder(list, order)
+        }
+
+        if (!orders.length) {
+          list.textContent = '이전 주문내역이 없습니다.'
+        }
+
+      } catch (error) {
+        list.textContent = error instanceof Error
+          ? error.message : '주문내역 조회에 실패했습니다.'
+      }
+    })
+
+  if (token) {
+    try {
+      const data = await api('read')
+
+      document.querySelector('#mall-name')!.textContent =
+        data.merchantName || '온라인 쇼핑몰'
+
+      showOrder(orderBox, data.order)
+
+      if (data.order.status === 'pending') {
+        if (data.deliverySaved) {
+          resume.hidden = false
+        } else {
+          form.hidden = false
+
+          document.querySelector('#mall-pay')!.textContent =
+            won(data.order.amount) + ' 결제하기'
+        }
+      } else {
+        msg.textContent = '위 주문의 결제 상태를 확인해주세요.'
+      }
+
+    } catch (error) {
+      msg.textContent = error instanceof Error
+        ? error.message : '주문정보 조회에 실패했습니다.'
+    }
+  } else {
+    msg.textContent =
+      '쇼핑몰에서 주문 후 결제해주세요. 이전 주문내역을 확인할 수 있습니다.'
   }
 
 
@@ -24143,6 +24303,7 @@ if (isBeauty) {
     <button id="merchant-order-tab">결제내역 관리</button>
     <button id="nxg-mall-payment-copy">쇼핑몰 결제 링크</button>
     <button id="nxg-mall-cancel-copy">취소관리 링크 복사</button>
+    <button id="nxg-mall-orders-open">쇼핑몰 주문관리</button>
   `
   merchantContent = ''
 
@@ -27579,6 +27740,12 @@ document.querySelector('#merchant-qr-tab')
     location.href = '/merchant-card'
   })
 
+
+  
+  document.querySelector('#nxg-mall-orders-open')
+    ?.addEventListener('click', () => {
+      void openNxgMallOrders()
+    })
 
   document.querySelector('#nxg-mall-payment-copy')
     ?.addEventListener('click', async () => {
