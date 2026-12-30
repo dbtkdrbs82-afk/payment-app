@@ -107,9 +107,6 @@ export default async function handler(
   const fail = (code: number, message: string) =>
     res.status(code).json({ success: false, message })
 
-  if (process.env.NXG_MALL_CHECKOUT_ENABLED !== 'true') {
-    return fail(503, '현재 결제 서비스 준비중입니다.')
-  }
 
   if (req.method !== 'POST') {
     return fail(405, 'POST 요청만 가능합니다.')
