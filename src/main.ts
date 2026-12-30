@@ -1476,33 +1476,178 @@ document.querySelector<HTMLButtonElement>('#message-view-button')!
   const won = (value: any) =>
     Number(value || 0).toLocaleString('ko-KR') + '원'
 
-  app.innerHTML =
-    '<div style="max-width:520px;margin:20px auto;padding:20px">' +
-    '<h1>NXG PICK</h1>' +
-    '<h2 id="mall-name">온라인 쇼핑몰 결제</h2>' +
-    '<p id="mall-msg"></p>' +
-    '<div id="mall-order"></div>' +
-    '<form id="mall-delivery" hidden>' +
-    '<h3>주문자 정보</h3>' +
-    '<label>주문자명</label><input name="buyerName" required>' +
-    '<label>휴대폰 번호</label><input name="buyerPhone" type="tel" required>' +
-    '<h3>배송정보</h3>' +
-    '<label><input type="checkbox" id="mall-same"> 주문자와 수령인 동일</label>' +
-    '<label>수령인</label><input name="receiverName" required>' +
-    '<label>수령인 연락처</label><input name="receiverPhone" type="tel" required>' +
-    '<label>우편번호</label><input name="postcode" required>' +
-    '<button type="button" id="mall-address-search">주소 검색</button>' +
-    '<label>기본 주소</label><input name="address" required>' +
-    '<label>상세 주소</label><input name="detailAddress">' +
-    '<label>배송 요청사항</label><input name="request">' +
-    '<p><label><input type="checkbox" name="consent" required> ' +
-    '주문 처리 및 배송을 위한 개인정보 수집·이용에 동의합니다.</label></p>' +
-    '<p><a href="/privacy" target="_blank" rel="noopener">개인정보처리방침</a></p>' +
-    '<button type="submit" id="mall-pay">결제하기</button>' +
-    '</form>' +
-    '<button type="button" id="mall-resume" hidden>결제 계속하기</button>' +
-    '<hr><button type="button" id="mall-history">이전 주문내역</button>' +
-    '<div id="mall-history-list"></div></div>'
+
+  // NXG_MALL_COMPACT_UI
+  app.innerHTML = `
+    <style>
+      #nxg-mall-checkout {
+        max-width:520px;
+        margin:8px auto;
+        padding:12px;
+        box-sizing:border-box;
+        font-size:14px;
+      }
+      #nxg-mall-checkout h1 {
+        font-size:24px;
+        margin:0 0 5px;
+        text-align:center;
+      }
+      #nxg-mall-checkout h2 {
+        font-size:18px;
+        margin:0 0 8px;
+        text-align:center;
+      }
+      #nxg-mall-checkout h3 {
+        font-size:15px;
+        margin:12px 0 5px;
+      }
+      #nxg-mall-checkout p {
+        margin:4px 0;
+        line-height:1.4;
+      }
+      #nxg-mall-checkout #mall-msg:empty {
+        display:none;
+      }
+      #nxg-mall-checkout label {
+        display:block;
+        margin:0;
+        font-size:13px;
+      }
+      #nxg-mall-checkout input:not([type="checkbox"]) {
+        display:block;
+        width:100%;
+        min-width:0;
+        height:40px;
+        box-sizing:border-box;
+        margin:3px 0 6px;
+        padding:8px 10px;
+        border:1px solid #d4dbe3;
+        border-radius:7px;
+        font-size:16px;
+      }
+      #nxg-mall-checkout .mall-row {
+        display:grid;
+        grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+        gap:8px;
+        align-items:end;
+      }
+      #nxg-mall-checkout button {
+        width:100%;
+        min-height:40px;
+        padding:9px;
+        margin:4px 0;
+        border:0;
+        border-radius:7px;
+        background:#174981;
+        color:#fff;
+        font-weight:bold;
+      }
+      #nxg-mall-checkout .mall-check {
+        display:flex;
+        align-items:center;
+        gap:6px;
+        margin:5px 0;
+      }
+      #nxg-mall-checkout input[type="checkbox"] {
+        width:17px;
+        height:17px;
+        flex-shrink:0;
+        margin:0;
+      }
+      #nxg-mall-checkout #mall-order p:nth-last-child(2) {
+        font-size:16px;
+        font-weight:bold;
+        color:#174981;
+      }
+      #nxg-mall-checkout [hidden] {
+        display:none !important;
+      }
+      #nxg-mall-checkout hr {
+        margin:6px 0;
+        border:0;
+        border-top:1px solid #ddd;
+      }
+    </style>
+
+    <div id="nxg-mall-checkout">
+      <h1>NXG PICK</h1>
+      <h2 id="mall-name">온라인 쇼핑몰 결제</h2>
+      <p id="mall-msg"></p>
+      <div id="mall-order"></div>
+
+      <form id="mall-delivery" hidden>
+        <h3>주문자 정보</h3>
+
+        <div class="mall-row">
+          <label>주문자명
+            <input name="buyerName" required>
+          </label>
+          <label>휴대폰 번호
+            <input name="buyerPhone" type="tel" required>
+          </label>
+        </div>
+
+        <h3>배송정보</h3>
+
+        <label class="mall-check">
+          <input type="checkbox" id="mall-same">
+          주문자와 수령인 동일
+        </label>
+
+        <div class="mall-row">
+          <label>수령인
+            <input name="receiverName" required>
+          </label>
+          <label>수령인 연락처
+            <input name="receiverPhone" type="tel" required>
+          </label>
+        </div>
+
+        <div class="mall-row">
+          <label>우편번호
+            <input name="postcode" required>
+          </label>
+          <button type="button" id="mall-address-search">
+            주소 검색
+          </button>
+        </div>
+
+        <input name="address"
+          placeholder="기본 주소"
+          aria-label="기본 주소" required>
+
+        <input name="detailAddress"
+          placeholder="상세 주소"
+          aria-label="상세 주소">
+
+        <input name="request"
+          placeholder="배송 요청사항"
+          aria-label="배송 요청사항">
+
+        <label class="mall-check">
+          <input type="checkbox" name="consent" required>
+          주문 처리 및 배송을 위한 개인정보 수집·이용에 동의합니다.
+        </label>
+
+        <p>
+          <a href="/privacy" target="_blank" rel="noopener">
+            개인정보처리방침
+          </a>
+        </p>
+
+        <button type="submit" id="mall-pay">결제하기</button>
+      </form>
+
+      <button type="button" id="mall-resume" hidden>
+        결제 계속하기
+      </button>
+
+      <hr>
+
+      <button type="button" id="mall-history">이전 주문내역</button>
+      <div id="mall-history-list"></div>
+    </div>
+  `
 
   const form = document.querySelector<HTMLFormElement>(
     '#mall-delivery'
@@ -1511,20 +1656,6 @@ document.querySelector<HTMLButtonElement>('#message-view-button')!
   const msg = document.querySelector<HTMLElement>('#mall-msg')!
   const orderBox = document.querySelector<HTMLElement>('#mall-order')!
   const resume = document.querySelector<HTMLButtonElement>('#mall-resume')!
-
-  form.querySelectorAll<HTMLInputElement>('input:not([type="checkbox"])')
-    .forEach(input => {
-      input.style.cssText =
-        'display:block;width:100%;box-sizing:border-box;' +
-        'padding:12px;margin:6px 0 14px;border:1px solid #ccc;border-radius:8px'
-    })
-
-  app.querySelectorAll<HTMLButtonElement>('button')
-    .forEach(button => {
-      button.style.cssText =
-        'width:100%;padding:14px;margin:8px 0;' +
-        'border:0;border-radius:8px;background:#174981;color:white'
-    })
 
   const field = (name: string) =>
     form.elements.namedItem(name) as HTMLInputElement
@@ -1565,7 +1696,7 @@ document.querySelector<HTMLButtonElement>('#message-view-button')!
 
     const card = document.createElement('div')
     card.style.cssText =
-      'padding:16px;margin:12px 0;border:1px solid #ddd;border-radius:10px'
+      'padding:10px;margin:6px 0;border:1px solid #ddd;border-radius:8px'
 
     const add = (value: string) => {
       const p = document.createElement('p')
