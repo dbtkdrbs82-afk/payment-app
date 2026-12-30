@@ -144,10 +144,9 @@ export default async function handler(
     if (!order.payment_token_hash) return 'pending'
 
     const { data: sms, error } = await db
-      .from('sms_payment_requests')
-      .select('status,payment_id')
-      .eq('token_hash', order.payment_token_hash)
-      .maybeSingle()
+      .rpc('nxg_sms_retry_access', {
+        p_token_hash: order.payment_token_hash
+      })
 
     if (error) throw error
     if (!sms) return 'pending'
