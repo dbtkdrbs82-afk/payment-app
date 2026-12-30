@@ -16,8 +16,7 @@ export default async function handler(
   res.setHeader('X-Content-Type-Options', 'nosniff')
 
   if (
-    process.env.NXG_MALL_CHECKOUT_ENABLED !== 'true' ||
-    process.env.NXG_SMS_MANUAL_ENABLED === 'true'
+    process.env.NXG_MALL_CHECKOUT_ENABLED !== 'true'
   ) {
     return res.status(503).json({
       success: false,
@@ -141,9 +140,7 @@ export default async function handler(
         product_name: productName,
         amount,
         status: 'pending',
-        expires_at: new Date(
-          Date.now() + 30 * 60 * 1000
-        ).toISOString()
+        expires_at: '2099-12-31T14:59:59.000Z'
       })
 
     if (error) {
