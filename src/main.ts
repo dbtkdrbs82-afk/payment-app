@@ -24139,9 +24139,9 @@ if (isBeauty) {
 } else if (merchantType === '온라인 쇼핑몰') {
   // NXG_MALL_PC_MENU
   merchantMenu = `
-    <button id="merchant-sms-payment-tab">결제링크 생성</button>
+    <button id="merchant-sms-payment-tab">SMS결제</button>
     <button id="merchant-order-tab">결제내역 관리</button>
-    <button id="nxg-mall-payment-copy">결제 링크 복사</button>
+    <button id="nxg-mall-payment-copy">쇼핑몰 결제 링크</button>
     <button id="nxg-mall-cancel-copy">취소관리 링크 복사</button>
   `
   merchantContent = ''

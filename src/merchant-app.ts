@@ -377,6 +377,9 @@ if ((window as any).Capacitor?.isNativePlatform?.()) {
         localStorage.getItem('login_merchant_type') || ''
 
       const isManualOcr =
+        (merchantType === '온라인 쇼핑몰' &&
+          currentPath === '/merchant-app/card/sms') ||
+
         merchantType === '수기결제' &&
         (
           currentPath === '/merchant-app/card/manual' ||
@@ -1927,8 +1930,8 @@ if (merchantType === '온라인 쇼핑몰') {
   merchantHomeMenu = `
     <button type="button" class="merchant-mobile-menu-card" data-menu="sms-payment">
       <span class="merchant-mobile-menu-icon">&#128279;</span>
-      <strong>결제링크 생성</strong>
-      <small>결제주소 복사</small>
+      <strong>SMS결제</strong>
+      <small>주문별 결제링크 생성</small>
     </button>
     <button type="button" class="merchant-mobile-menu-card" data-menu="orders">
       <span class="merchant-mobile-menu-icon">&#128203;</span>
@@ -1940,7 +1943,7 @@ if (merchantType === '온라인 쇼핑몰') {
       class="merchant-mobile-menu-card"
       data-menu="mall-payment-copy">
       <span class="merchant-mobile-menu-icon">&#128279;</span>
-      <strong>결제 링크 복사</strong>
+      <strong>쇼핑몰 결제 링크</strong>
     </button>
     <button type="button"
       class="merchant-mobile-menu-card"
@@ -21932,7 +21935,7 @@ function renderMerchantSmsCard() {
         ''
 
       location.href =
-        merchantType === '수기결제'
+        (merchantType === '수기결제' || merchantType === '온라인 쇼핑몰')
           ? '/merchant-app/home'
           : '/merchant-app/card'
 
