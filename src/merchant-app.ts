@@ -1922,7 +1922,35 @@ const isManualPayment =
   let merchantHomeMenu = ''
 
 
-if (isManualPayment) {
+if (merchantType === '온라인 쇼핑몰') {
+  // NXG_MALL_MOBILE_MENU
+  merchantHomeMenu = `
+    <button type="button" class="merchant-mobile-menu-card" data-menu="sms-payment">
+      <span class="merchant-mobile-menu-icon">&#128279;</span>
+      <strong>결제링크 생성</strong>
+      <small>결제주소 복사</small>
+    </button>
+    <button type="button" class="merchant-mobile-menu-card" data-menu="orders">
+      <span class="merchant-mobile-menu-icon">&#128203;</span>
+      <strong>결제내역 관리</strong>
+      <small>결제조회 · 취소관리</small>
+    </button>
+
+    <button type="button"
+      class="merchant-mobile-menu-card"
+      data-menu="mall-payment-copy">
+      <span class="merchant-mobile-menu-icon">&#128279;</span>
+      <strong>결제 링크 복사</strong>
+    </button>
+    <button type="button"
+      class="merchant-mobile-menu-card"
+      data-menu="mall-cancel-copy">
+      <span class="merchant-mobile-menu-icon">&#128203;</span>
+      <strong>취소관리 링크 복사</strong>
+    </button>
+  `
+
+} else if (isManualPayment) {
 
   merchantHomeMenu = `
     <button
@@ -3078,6 +3106,30 @@ try {
 
         const menu =
           button.dataset.menu || ''
+
+
+        if (menu === 'mall-payment-copy') {
+          const link = 'https://app.nxgsoft.co.kr/mall-checkout?merchant_id=' + merchantId
+
+          void (async () => {
+            try {
+              await navigator.clipboard.writeText(link)
+              alert('결제주소가 복사되었습니다.')
+            } catch {
+              alert(link)
+            }
+          })()
+
+          return
+        }
+
+        if (menu === 'mall-cancel-copy') {
+          void navigator.clipboard.writeText('https://app.nxgsoft.co.kr/merchant-login')
+            .then(() => alert('취소관리 주소가 복사되었습니다.'))
+            .catch(() => alert('https://app.nxgsoft.co.kr/merchant-login'))
+          return
+        }
+
 
 
           const menuRoutes:

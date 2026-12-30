@@ -1424,6 +1424,136 @@ document.querySelector<HTMLButtonElement>('#message-view-button')!
 
 })
 
+} else if (path === '/mall-checkout') {
+
+  // NXG_MALL_CUSTOMER_CHECKOUT
+  const params = new URLSearchParams(location.search)
+  const merchantId = Number(params.get('merchant_id'))
+
+  app.innerHTML =
+    '<div class="page">' +
+      '<div class="payment-card">' +
+        '<h1>NXG PICK</h1>' +
+        '<h2 id="mall-merchant-name">온라인 쇼핑몰 결제</h2>' +
+        '<p id="mall-message">결제정보를 확인하고 있습니다.</p>' +
+        '<div id="mall-product-list"></div>' +
+      '</div>' +
+    '</div>'
+
+  const message =
+    document.querySelector<HTMLElement>('#mall-message')!
+
+  const list =
+    document.querySelector<HTMLElement>('#mall-product-list')!
+
+  const nameBox =
+    document.querySelector<HTMLElement>('#mall-merchant-name')!
+
+  if (!Number.isSafeInteger(merchantId) || merchantId <= 0) {
+    message.textContent = '올바르지 않은 결제주소입니다.'
+  } else {
+    try {
+      const response = await fetch(
+        '/api/mall-checkout?merchantId=' + merchantId,
+        { cache: 'no-store' }
+      )
+
+      const info = await response.json()
+
+      if (response.status === 503) {
+        message.textContent = '현재 결제 서비스 준비중입니다.'
+      } else if (!response.ok || !info.success) {
+        message.textContent = '결제정보를 확인할 수 없습니다.'
+      } else {
+        nameBox.textContent = String(info.merchantName || '')
+
+        message.textContent = '결제하실 상품을 선택해주세요.'
+
+        const products = Array.isArray(info.products)
+          ? info.products : []
+
+        if (!products.length) {
+          message.textContent = '등록된 결제 상품이 없습니다.'
+        }
+
+        let busy = false
+
+        for (const product of products) {
+
+          const productId = String(product.id || '')
+          const price = Number(product.price)
+
+          if (
+            !/^[0-9a-f-]{36}$/i.test(productId) ||
+            !Number.isSafeInteger(price) ||
+            price < 100
+          ) continue
+
+          const button = document.createElement('button')
+
+          button.type = 'button'
+          button.style.cssText =
+            'width:100%;margin:8px 0;padding:16px;'
+
+          button.textContent =
+            String(product.product_name || '') +
+            ' / ' + price.toLocaleString('ko-KR') + '원'
+
+          list.appendChild(button)
+
+          button.addEventListener('click', async () => {
+            if (busy) return
+
+            busy = true
+
+            list.querySelectorAll('button')
+              .forEach(b => b.disabled = true)
+
+            try {
+              const result = await fetch('/api/mall-checkout', {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                  merchantId,
+                  productId
+                })
+              })
+
+              const data = await result.json()
+
+              if (
+                !result.ok ||
+                !data.success ||
+                !/^\/pay\?t=[A-Za-z0-9_-]{32}$/.test(
+                  String(data.paymentLink || '')
+                )
+              ) {
+                throw new Error('Checkout failed')
+              }
+
+              location.assign(data.paymentLink)
+
+            } catch {
+              message.textContent =
+                '결제정보 생성에 실패했습니다.'
+
+              busy = false
+
+              list.querySelectorAll('button')
+                .forEach(b => b.disabled = false)
+            }
+          })
+        }
+      }
+    } catch {
+      message.textContent =
+        '결제정보를 불러오지 못했습니다.'
+    }
+  }
+
+
 } else if (path === '/pay') {
 
   const params = new URLSearchParams(
@@ -9881,6 +10011,7 @@ paymentTableBody.innerHTML =
           '<h3>기본정보</h3>' +
           '<div class="merchant-detail-grid">' +
             '<label>가맹점명</label><input id="merchant-name" />' +
+            '<label>가맹점 유형</label><select id="merchant-type"><option value="일반매장">일반매장</option><option value="아카데미">아카데미</option><option value="결혼">결혼</option><option value="장례">장례</option><option value="무선단말기">무선단말기</option><option value="뷰티">뷰티</option><option value="호텔">호텔</option><option value="테이블오더">테이블오더</option><option value="수기결제">수기결제</option><option value="온라인 쇼핑몰">온라인 쇼핑몰</option></select>' +
             '<label>대표자</label><input id="owner-name" />' +
             '<label>주민번호</label><input id="resident-number" placeholder="000000-0000000" />' +
             '<label>연락처</label><input id="phone" />' +
@@ -12246,6 +12377,7 @@ const getKorpayManualMidValue = (
 '<option value="호텔" ' + (merchant.merchant_type === '호텔' ? 'selected' : '') + '>호텔</option>' +
 '<option value="테이블오더" ' + (merchant.merchant_type === '테이블오더' ? 'selected' : '') + '>테이블오더</option>' +
 '<option value="수기결제" ' + (merchant.merchant_type === '수기결제' ? 'selected' : '') + '>수기결제</option>' +
+'<option value="온라인 쇼핑몰" ' + (merchant.merchant_type === '온라인 쇼핑몰' ? 'selected' : '') + '>온라인 쇼핑몰</option>' +
 '</select>' +
 
     '<label>대표자</label>' +
@@ -24004,6 +24136,16 @@ if (isBeauty) {
 
   merchantContent = ''
 
+} else if (merchantType === '온라인 쇼핑몰') {
+  // NXG_MALL_PC_MENU
+  merchantMenu = `
+    <button id="merchant-sms-payment-tab">결제링크 생성</button>
+    <button id="merchant-order-tab">결제내역 관리</button>
+    <button id="nxg-mall-payment-copy">결제 링크 복사</button>
+    <button id="nxg-mall-cancel-copy">취소관리 링크 복사</button>
+  `
+  merchantContent = ''
+
 } else if (isNormalStore) {
   merchantMenu = `
     <button id="merchant-order-tab">주문관리</button>
@@ -27437,7 +27579,30 @@ document.querySelector('#merchant-qr-tab')
     location.href = '/merchant-card'
   })
 
-  if (isManualPayment) {
+
+  document.querySelector('#nxg-mall-payment-copy')
+    ?.addEventListener('click', async () => {
+      const link = 'https://app.nxgsoft.co.kr/mall-checkout?merchant_id=' + merchantId
+
+      try {
+        await navigator.clipboard.writeText(link)
+        alert('결제주소가 복사되었습니다.')
+      } catch {
+        alert(link)
+      }
+    })
+
+  document.querySelector('#nxg-mall-cancel-copy')
+      ?.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText('https://app.nxgsoft.co.kr/merchant-login')
+          alert('취소관리 주소가 복사되었습니다.')
+        } catch {
+          alert('https://app.nxgsoft.co.kr/merchant-login')
+        }
+      })
+
+  if (isManualPayment || merchantType === '온라인 쇼핑몰') {
 
     document.querySelector('#merchant-manual-payment-tab')
       ?.addEventListener('click', () => {
