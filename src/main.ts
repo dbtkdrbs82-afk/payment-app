@@ -1429,6 +1429,12 @@ document.querySelector<HTMLButtonElement>('#message-view-button')!
 
   // NXG MALL DELIVERY CHECKOUT
 
+  // NXG_MALL_BACK_RECOVERY
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted) window.location.reload()
+  })
+
+
   const token = new URLSearchParams(
     location.hash.slice(1)
   ).get('t') || ''
