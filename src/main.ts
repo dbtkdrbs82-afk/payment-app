@@ -3841,8 +3841,8 @@ location.href = ref
           <label>정산주기 *</label>
           <select id="apply-settlement-cycle">
             <option value="">선택</option>
-            <option value="일반">일반</option>
-            <option value="익일">익일</option>
+            <option value="1일">1일</option>
+            <option value="3일">3일</option>
           </select>
         </div>
       </div>
@@ -3853,13 +3853,17 @@ location.href = ref
           <label>결제방법 *</label>
           <select id="apply-payment-method">
             <option value="">선택</option>
-            <option value="수기결제">수기결제</option>
-            <option value="QR결제">QR결제</option>
+            <option value="일반매장">일반매장</option>
+            <option value="아카데미">아카데미</option>
+            <option value="결혼">결혼</option>
+            <option value="장례">장례</option>
             <option value="무선단말기">무선단말기</option>
-            <option value="전체">전체</option>
+            <option value="뷰티">뷰티</option>
+            <option value="호텔">호텔</option>
+            <option value="테이블오더">테이블오더</option>
+            <option value="수기결제">수기결제</option>
+            <option value="온라인 쇼핑몰">온라인 쇼핑몰</option>
           </select>
-
-</select>
         </div>
       </div>
 
@@ -3925,6 +3929,12 @@ document.querySelector<HTMLButtonElement>('#find-postcode-btn')
    
 document.querySelector<HTMLButtonElement>('#merchant-apply-submit')
 ?.addEventListener('click', async () => {
+  const selectedCycle = (document.getElementById('apply-settlement-cycle') as HTMLSelectElement)?.value || ''
+  const selectedType = (document.getElementById('apply-payment-method') as HTMLSelectElement)?.value || ''
+  if (!['1일', '3일'].includes(selectedCycle) || !['일반매장', '아카데미', '결혼', '장례', '무선단말기', '뷰티', '호텔', '테이블오더', '수기결제', '온라인 쇼핑몰'].includes(selectedType)) {
+    alert('정산주기와 결제방법을 선택해주세요.')
+    return
+  }
 
   const applyPassword =
   document.querySelector<HTMLInputElement>(
@@ -4165,6 +4175,7 @@ product_item: (document.getElementById('apply-product-item') as HTMLInputElement
     account_holder: (document.getElementById('apply-account-holder') as HTMLInputElement)?.value || '',
 
     settlement_cycle: (document.getElementById('apply-settlement-cycle') as HTMLSelectElement)?.value || '',
+    merchant_type: (document.getElementById('apply-payment-method') as HTMLSelectElement)?.value || '',
 
 
     business_license_url: businessFileName
