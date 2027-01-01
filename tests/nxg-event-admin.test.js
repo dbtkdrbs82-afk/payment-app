@@ -65,3 +65,11 @@ test('SDK 로딩 실패 시 결제 요청 없이 화면에 오류를 남긴다',
  let prepares=0,msg;const ctx={editing:'test',pilotBusy:false,window:{confirm:()=>true},loadPgSdk:async()=>{throw Error('코페이 결제창을 불러올 수 없습니다. 승인 요청 전입니다.')},pilotApi:async()=>{prepares++;},pilotMessage:x=>{msg=x},loadPg:async()=>{}};
  vm.createContext(ctx);vm.runInContext(code,ctx);await ctx.payPilot('test',{id:'x',total:2123});assert.equal(prepares,0);assert.match(msg,/승인 요청 전/);
 });
+
+
+test('만료 기록이 있어도 새 주문 하나만 테스트할 수 있고 원 주문은 재결제 불가',()=>{
+ const expression=ADMIN_PAGE.match(/b.disabled=(!state.live\|\|!state.slot\|\|Boolean\(prior\).*?);r.append\(b\)/)[1];
+ const enabled=(payments,prior=null)=>!vm.runInNewContext(expression,{state:{live:true,slot:{id:'s'},payments,maxAmount:2123},prior,o:{total:2123}});
+ const expired={status:'expired'};assert(enabled([expired]));assert(!enabled([expired],expired));
+ for(const status of ['prepared','confirming','approved','review'])assert(!enabled([expired,{status}]));
+});
