@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import {readSession,requireMaster,validateSave,normalizeSearch,sameOrigin,previewOrigin,eventLink,makeAdminStore} from '../server/nxg-event-admin-core.js';
-import {handlerFactory} from '../api/nxg-event-admin.js';
+import {handlerFactory,eventAdminCsp} from '../api/nxg-event-admin.js';
 import {ADMIN_PAGE} from '../server/nxg-event-admin-page.js';
 import vm from 'node:vm';
 const secret='unit-test-only-not-an-actual-secret';
@@ -30,16 +30,27 @@ test('테스트 그룹 상태가 아니면 QR 생성 안 함',async()=>{const h=
 test('관리자 화면 JavaScript 문법 검사',()=>{const script=ADMIN_PAGE.match(/<script>([\s\S]*?)<\/script>/)[1];assert.doesNotThrow(()=>new vm.Script(script));assert(ADMIN_PAGE.includes('행사장 관리'));});
 test('서버 RPC와 검색: 키는 헤더에, 최소 필드만 조회',async()=>{const calls=[];const s=makeAdminStore('https://mock.invalid','dummy',async(url,opt)=>{calls.push({url,opt});return {ok:true,json:async()=>url.includes('rpc/')?eventId:[{id:40,merchant_name:'테스트',status:'운영'}]}});await s.search('40');assert(calls[0].url.includes('select=id%2Cmerchant_name%2Cstatus'));assert(!calls[0].url.includes('dummy'));await s.save(valid);assert(calls[1].url.includes('rpc/nxg_event_admin_save'));assert.deepEqual(JSON.parse(calls[1].opt.body).p_merchant_ids,['40','42','43']);});
 
-test('관리자 테스트 결제창 CSP는 코페이 주소만 허용한다',async()=>{
+test('관리자 결제창 CSP는 공식 PG와 지정된 반환 경로만 허용한다',async()=>{
  const h=handlerFactory({store,secret,origin,qr:async()=>Buffer.from('fake')});
  const r=response(),headersOut={};r.setHeader=(k,v)=>{headersOut[k]=v};
  await h({method:'GET',headers,query:{view:'page'}},r);assert.equal(r.code,200);
  const csp=headersOut['Content-Security-Policy'];
  assert.match(csp,/script-src 'unsafe-inline' https:\/\/payments\.korpay\.com;/);
- assert.match(csp,/frame-src https:\/\/payments\.korpay\.com;/);
- assert.match(csp,/form-action https:\/\/payments\.korpay\.com$/);
+ assert.match(csp,/frame-src 'self' https:\/\/payments\.korpay\.com;/);
+ assert.match(csp,/form-action 'self' https:\/\/payments\.korpay\.com$/);
  assert.match(csp,/default-src 'none'/);assert.match(csp,/frame-ancestors 'none'/);
  assert(!csp.includes('*'));
+ const callback=eventAdminCsp('https://rnmptlxdeihvfwegoqnf.supabase.co');
+ assert(callback.includes("frame-src 'self' https://payments.korpay.com https://rnmptlxdeihvfwegoqnf.supabase.co/functions/v1/nxg-event-pilot-return;"));
+ assert(callback.endsWith("form-action 'self' https://payments.korpay.com https://rnmptlxdeihvfwegoqnf.supabase.co/functions/v1/nxg-event-pilot-return"));
+ assert(!eventAdminCsp('https://evil.invalid').includes('evil.invalid'));
+});
+test('결제창 차단 진단은 주소 경로와 토큰을 노출하지 않는다',()=>{
+ const code=ADMIN_PAGE.match(/function paymentPolicyMessage\(e\)\{[\s\S]*?\n\}/)[0];
+ const ctx={URL};vm.createContext(ctx);vm.runInContext(code,ctx);
+ const msg=ctx.paymentPolicyMessage({effectiveDirective:'frame-src',blockedURI:'https://example.invalid/path?token=test-secret'});
+ assert(msg.includes('https://example.invalid'));assert(!msg.includes('test-secret'));assert(!msg.includes('/path'));
+ assert.equal(ctx.paymentPolicyMessage({effectiveDirective:'img-src',blockedURI:'https://example.invalid'}),'');
 });
 
 test('모바일 결제창은 준비만 한 뒤 사용자가 직접 다시 누를 때 한 번 호출한다',async()=>{
