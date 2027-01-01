@@ -1,0 +1,39 @@
+import { EventError,loadEvent,makeRestReader,quoteCart } from '../server/nxg-event-core.js';
+import { EVENT_PAGE } from '../server/nxg-event-page.js';
+export function makeHandler({read,enabled=true}){
+  return async function handler(req,res){
+    res.setHeader('Cache-Control','no-store');
+    res.setHeader('X-Content-Type-Options','nosniff');
+    if(!enabled)return res.status(404).json({error:'테스트 기능 비활성'});
+    if(!['GET','POST'].includes(req.method)){res.setHeader('Allow','GET, POST');return res.status(405).json({error:'허용되지 않은 요청'});}
+    try{
+      const eventId=req.query?.event;
+      if(typeof eventId!=='string')throw new EventError(400,'행사장 주소를 확인해 주세요.');
+      const event=await loadEvent(read,eventId);
+      if(req.method==='GET'){
+        if(req.query.view==='page'){
+          res.setHeader('Content-Type','text/html; charset=utf-8');
+          res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src https: data:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
+          return res.status(200).send(EVENT_PAGE);
+        }
+        return res.status(200).json(event.catalog);
+      }
+      const body=typeof req.body==='string'?JSON.parse(req.body):req.body;
+      if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(k=>k!=='items'))throw new EventError(400,'주문 내용 확인 필요');
+      return res.status(200).json(quoteCart(event,body.items).publicQuote);
+    }catch(e){
+      if(e instanceof SyntaxError)return res.status(400).json({error:'주문 내용 확인 필요'});
+      if(e instanceof EventError)return res.status(e.status).json({error:e.message});
+      return res.status(503).json({error:'행사장 조회가 지연되고 있습니다.'});
+    }
+  }
+}
+export default async function handler(req,res){
+  // This route can never charge or write data, and is disabled by default.
+  const enabled=process.env.NXG_EVENT_TEST_ENABLED==='1';
+  const base=process.env.SUPABASE_URL||process.env.VITE_SUPABASE_URL;
+  const key=process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if(!enabled)return res.status(404).json({error:'테스트 기능 비활성'});
+  if(!base||!key)return res.status(503).json({error:'테스트 연결 설정 필요'});
+  return makeHandler({read:makeRestReader(base,key),enabled})(req,res);
+}
