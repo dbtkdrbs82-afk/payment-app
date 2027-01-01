@@ -1,7 +1,18 @@
 import {AdminEventError,requireMaster,validateSave,normalizeSearch,eventEnvironment,sameOrigin,eventLink,makeAdminStore} from '../server/nxg-event-admin-core.js';
 import {ADMIN_PAGE} from '../server/nxg-event-admin-page.js';
 const JSON_ERROR=(res,status,message)=>res.status(status).json({error:message});
-export function handlerFactory({store,secret,origin,allowedOrigins=[origin],qr,enabled=true}){
+// Keep the established Korpay SDK URL. Allow its same-origin initialization
+// and the exact, already-configured event callback, not arbitrary payment hosts.
+const KORPAY_ORIGIN='https://payments.korpay.com';
+function callbackSource(base){
+  try{const u=new URL(base);if(u.protocol==='https:'&&/^[a-z0-9-]+\.supabase\.co$/i.test(u.hostname))return u.origin+'/functions/v1/nxg-event-pilot-return';}catch{}
+  return '';
+}
+export function eventAdminCsp(base){
+  const frameSources=["'self'",KORPAY_ORIGIN,callbackSource(base)].filter(Boolean).join(' ');
+  return "default-src 'none'; script-src 'unsafe-inline' "+KORPAY_ORIGIN+"; style-src 'unsafe-inline' "+KORPAY_ORIGIN+"; connect-src 'self' "+KORPAY_ORIGIN+"; img-src 'self' data: "+KORPAY_ORIGIN+"; frame-src "+frameSources+"; base-uri 'none'; frame-ancestors 'none'; form-action "+frameSources;
+}
+export function handlerFactory({store,secret,origin,allowedOrigins=[origin],qr,enabled=true,callbackBase}){
   return async (req,res)=>{
     res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');
     if(!enabled)return JSON_ERROR(res,404,'테스트 기능 비활성');
@@ -17,7 +28,7 @@ export function handlerFactory({store,secret,origin,allowedOrigins=[origin],qr,e
       }
       if(req.query?.view==='page'){
         res.setHeader('Content-Type','text/html; charset=utf-8');
-        res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'unsafe-inline' https://payments.korpay.com; style-src 'unsafe-inline' https://payments.korpay.com; connect-src 'self' https://payments.korpay.com; img-src 'self' data: https://payments.korpay.com; frame-src https://payments.korpay.com; base-uri 'none'; frame-ancestors 'none'; form-action https://payments.korpay.com");
+        res.setHeader('Content-Security-Policy',eventAdminCsp(callbackBase));
         return res.status(200).send(ADMIN_PAGE);
       }
       if(req.query?.action==='search')return res.status(200).json({merchants:await store.search(normalizeSearch(req.query.q))});
@@ -48,6 +59,6 @@ export default async function handler(req,res){
     if(!cfg.enabled)return JSON_ERROR(res,404,'테스트 기능 비활성');
     const {origin,allowedOrigins}=cfg;
     const qr=async link=>{const mod=await import('qrcode');return (mod.default||mod).toBuffer(link,{type:'png',width:280,margin:3,errorCorrectionLevel:'M'});};
-    return handlerFactory({store:makeAdminStore(base,key),secret,origin,allowedOrigins,qr})(req,res);
+    return handlerFactory({store:makeAdminStore(base,key),secret,origin,allowedOrigins,qr,callbackBase:base})(req,res);
   }catch{return JSON_ERROR(res,503,'Preview 주소 설정 확인 필요');}
 }
