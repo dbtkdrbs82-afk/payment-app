@@ -6874,6 +6874,7 @@ if (!sessionStorage.getItem('admin_id')) {
         <div class="admin-menu">
 
   <a class="admin-tab" data-page="merchant">가맹점관리</a>
+  ${adminRole === 'MASTER' ? '<a class="admin-tab" data-page="event">행사장관리</a>' : ''}
   <a class="admin-tab" data-page="payment">결제관리</a>
 
   ${
@@ -7080,6 +7081,11 @@ requestAnimationFrame(() => {
           tab.classList.add('active')
       
           const page = tab.getAttribute('data-page')
+          if (page === 'event') {
+            if (adminRole !== 'MASTER') return
+            location.href = '/api/nxg-event-admin?view=page'
+            return
+          }
 
           if (page) sessionStorage.setItem('adminPage', page)
 
