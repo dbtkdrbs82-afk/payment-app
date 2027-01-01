@@ -30,7 +30,7 @@ test('고객/관리자 UI 스크립트 문법 정상, 결제키 미노출',()=>{
 
 test('운영 행사장은 본사 세션과 실제 운영 주소만 허용한다',async()=>{
  const cfg=runtime({VERCEL_ENV:'production',VERCEL_GIT_COMMIT_REF:'main',SUPABASE_URL:'https://mock.invalid',SUPABASE_SERVICE_ROLE_KEY:'test',ADMIN_SESSION_SECRET:secret});
- assert.equal(cfg.production,true);assert.deepEqual(cfg.allowedOrigins,['https://app.nxgsoft.co.kr']);
+ assert.equal(cfg.production,true);assert.deepEqual(cfg.allowedOrigins,['https://app.nxgsoft.co.kr','https://payment-app-ybtf.vercel.app']);
  let writes=0;const h=makeOrderHandler({read,rpc:async()=>{writes++;return {orderId,total:3000,status:'test_pending'}},production:true,secret,allowedOrigins:cfg.allowedOrigins,store:baseStore});
- for(const [given,expected] of [[{},401],[headers,403],[{...headers,origin:'https://app.nxgsoft.co.kr'},200]]){const r=response();await h({...request,headers:given},r);assert.equal(r.code,expected)}assert.equal(writes,1);
+ for(const [given,expected] of [[{},401],[headers,403],[{...headers,origin:'https://app.nxgsoft.co.kr'},200],[{...headers,origin:'https://payment-app-ybtf.vercel.app'},200],[{...headers,origin:'https://untrusted.vercel.app'},403]]){const r=response();await h({...request,headers:given},r);assert.equal(r.code,expected)}assert.equal(writes,2);
 });
