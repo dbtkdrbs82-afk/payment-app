@@ -1,12 +1,14 @@
 import { EventError,loadEvent,makeRestReader,quoteCart } from '../server/nxg-event-core.js';
+import { requireMaster,makeAdminStore,eventEnvironment,sameOrigin,AdminEventError } from '../server/nxg-event-admin-core.js';
 import { EVENT_PAGE } from '../server/nxg-event-page.js';
-export function makeHandler({read,enabled=true}){
+export function makeHandler({read,enabled=true,production=false,secret,store,allowedOrigins}){
   return async function handler(req,res){
     res.setHeader('Cache-Control','no-store');
     res.setHeader('X-Content-Type-Options','nosniff');
     if(!enabled)return res.status(404).json({error:'테스트 기능 비활성'});
     if(!['GET','POST'].includes(req.method)){res.setHeader('Allow','GET, POST');return res.status(405).json({error:'허용되지 않은 요청'});}
     try{
+      if(production){await requireMaster(req.headers,secret,store);if(req.method==='POST'&&!sameOrigin(req.headers,allowedOrigins))throw new AdminEventError(403,'관리자 페이지에서 다시 시도해 주세요.');}
       const eventId=req.query?.event;
       if(typeof eventId!=='string')throw new EventError(400,'행사장 주소를 확인해 주세요.');
       const event=await loadEvent(read,eventId);
@@ -23,17 +25,19 @@ export function makeHandler({read,enabled=true}){
       return res.status(200).json(quoteCart(event,body.items).publicQuote);
     }catch(e){
       if(e instanceof SyntaxError)return res.status(400).json({error:'주문 내용 확인 필요'});
-      if(e instanceof EventError)return res.status(e.status).json({error:e.message});
+      if(e instanceof EventError||e instanceof AdminEventError)return res.status(e.status).json({error:e.message});
       return res.status(503).json({error:'행사장 조회가 지연되고 있습니다.'});
     }
   }
 }
 export default async function handler(req,res){
   // This route can never charge or write data, and is disabled by default.
-  const enabled=process.env.NXG_EVENT_TEST_ENABLED==='1';
+  let cfg;try{cfg=eventEnvironment(process.env)}catch{return res.status(503).json({error:'테스트 주소 설정 필요'})};
+  const {enabled,production,allowedOrigins}=cfg;
   const base=process.env.SUPABASE_URL||process.env.VITE_SUPABASE_URL;
   const key=process.env.SUPABASE_SERVICE_ROLE_KEY;
   if(!enabled)return res.status(404).json({error:'테스트 기능 비활성'});
-  if(!base||!key)return res.status(503).json({error:'테스트 연결 설정 필요'});
-  return makeHandler({read:makeRestReader(base,key),enabled})(req,res);
+  const secret=process.env.ADMIN_SESSION_SECRET;
+  if(!base||!key||(production&&!secret))return res.status(503).json({error:'테스트 연결 설정 필요'});
+  return makeHandler({read:makeRestReader(base,key),enabled,production,secret,allowedOrigins,store:makeAdminStore(base,key)})(req,res);
 }

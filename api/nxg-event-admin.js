@@ -1,4 +1,4 @@
-import {AdminEventError,requireMaster,validateSave,normalizeSearch,previewOrigin,sameOrigin,eventLink,makeAdminStore} from '../server/nxg-event-admin-core.js';
+import {AdminEventError,requireMaster,validateSave,normalizeSearch,eventEnvironment,sameOrigin,eventLink,makeAdminStore} from '../server/nxg-event-admin-core.js';
 import {ADMIN_PAGE} from '../server/nxg-event-admin-page.js';
 const JSON_ERROR=(res,status,message)=>res.status(status).json({error:message});
 export function handlerFactory({store,secret,origin,allowedOrigins=[origin],qr,enabled=true}){
@@ -17,7 +17,7 @@ export function handlerFactory({store,secret,origin,allowedOrigins=[origin],qr,e
       }
       if(req.query?.view==='page'){
         res.setHeader('Content-Type','text/html; charset=utf-8');
-        res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
+        res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'unsafe-inline' https://payments.korpay.com; style-src 'unsafe-inline' https://payments.korpay.com; connect-src 'self' https://payments.korpay.com; img-src 'self' data: https://payments.korpay.com; frame-src https://payments.korpay.com; base-uri 'none'; frame-ancestors 'none'; form-action https://payments.korpay.com");
         return res.status(200).send(ADMIN_PAGE);
       }
       if(req.query?.action==='search')return res.status(200).json({merchants:await store.search(normalizeSearch(req.query.q))});
@@ -41,13 +41,13 @@ export function handlerFactory({store,secret,origin,allowedOrigins=[origin],qr,e
 }
 export default async function handler(req,res){
   const env=process.env;
-  if(env.NXG_EVENT_TEST_ENABLED!=='1'||env.VERCEL_ENV!=='preview')return JSON_ERROR(res,404,'테스트 기능 비활성');
   const base=env.SUPABASE_URL||env.VITE_SUPABASE_URL,key=env.SUPABASE_SERVICE_ROLE_KEY,secret=env.ADMIN_SESSION_SECRET;
   if(!base||!key||!secret)return JSON_ERROR(res,503,'Preview 관리자 설정이 필요합니다.');
   try{
-    const origin=previewOrigin(env);
-    const deploymentOrigin=previewOrigin({VERCEL_URL:env.VERCEL_URL});
+    const cfg=eventEnvironment(env);
+    if(!cfg.enabled)return JSON_ERROR(res,404,'테스트 기능 비활성');
+    const {origin,allowedOrigins}=cfg;
     const qr=async link=>{const mod=await import('qrcode');return (mod.default||mod).toBuffer(link,{type:'png',width:280,margin:3,errorCorrectionLevel:'M'});};
-    return handlerFactory({store:makeAdminStore(base,key),secret,origin,allowedOrigins:[origin,deploymentOrigin],qr})(req,res);
+    return handlerFactory({store:makeAdminStore(base,key),secret,origin,allowedOrigins,qr})(req,res);
   }catch{return JSON_ERROR(res,503,'Preview 주소 설정 확인 필요');}
 }
