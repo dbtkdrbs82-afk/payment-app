@@ -21,3 +21,8 @@ test('실제 API 처리기 GET·POST, 비활성 차단',async()=>{const handler=
 test('테스트 페이지 제공, 결제 실행 코드 없음',async()=>{const r=mockResponse();await makeHandler({read:reader})({method:'GET',query:{event:event.id,view:'page'}},r);assert.equal(r.statusCode,200);assert.match(r.body,/행사장 실제 상품 조회 테스트/);assert(!r.body.includes('paymentKey'));assert(!r.body.includes('korpay_pg_mid'));});
 test('서버 조회는 그룹의 merchant ID만, 민감 필드 제외',async()=>{const calls=[];await loadEvent(async (table,params)=>{calls.push([table,params]);return reader(table)},event.id);const merchantCall=calls.find(([t])=>t==='merchants')[1];assert.match(merchantCall.id,/in\.\(40,42,43\)/);assert.equal(merchantCall.select,'id,merchant_name,status');assert(!JSON.stringify(calls).includes('mkey'));});
 test('REST 페이지네이션: 1000건 첫 페이지 이후 계속 조회',async()=>{let calls=0;const r=makeRestReader('https://mock.invalid','dummy',async()=>{calls++;return {ok:true,json:async()=>calls===1?Array(1000).fill({id:1}):[{id:2}]}});assert.equal((await r('products',{select:'id'})).length,1001);assert.equal(calls,2);});
+
+test('운영 QR 상품 조회는 로그인 없는 고객에게 공개되지 않는다',async()=>{
+ let reads=0;const h=makeHandler({read:async()=>{reads++;return []},production:true,secret:'test',store:{},allowedOrigins:['https://app.nxgsoft.co.kr']});
+ for(const method of ['GET','POST']){const r=mockResponse();await h({method,headers:{},query:{event:event.id}},r);assert.equal(r.statusCode,401)}assert.equal(reads,0);
+});

@@ -77,3 +77,11 @@ test('SQL isolates pilot, locks approval, checks existing MID use and never writ
  assert.match(sql,/FOR UPDATE/);assert.match(sql,/UNIQUE REFERENCES public.nxg_event_test_orders/);assert.match(sql,/CALLBACK_TOKEN_HASH/i);assert.match(sql,/REVOKE ALL ON FUNCTION/);assert.match(sql,/nxg_event_pilot_mid_unused/);assert.match(sql,/DELETE FROM public.korpay_mid_pool WHERE id=v_p.id/);
  assert.doesNotMatch(sql,/(INSERT INTO|UPDATE|DELETE FROM) public\.(payments|orders|merchants|merchant_korpay_pg_mids|merchant_korpay_manual_mids)\b/i);
 });
+
+test('운영 관리자에서 승인 기능은 명시 활성화 및 기존 시험 행사 하나로 제한',async()=>{
+ const env={VERCEL_ENV:'production',VERCEL_GIT_COMMIT_REF:'main',SUPABASE_URL:'https://exampleproject.supabase.co',SUPABASE_SERVICE_ROLE_KEY:'fake',ADMIN_SESSION_SECRET:secret};
+ assert.equal(pilotConfig(env).live,false);
+ const cfg=pilotConfig({...env,NXG_EVENT_PRODUCTION_PILOT_ENABLED:'1'});assert.equal(cfg.live,true);assert.equal(cfg.maxAmount,2123);assert.equal(cfg.testEventId,'3d77b815-6539-4d28-993e-b97af1c5c401');
+ const {headers,store}=session();let calls=0;const handler=makePilotAdmin({...cfg,store,rpc:async()=>{calls++;return {slot:null,payments:[]}}});const req={method:'POST',query:{event:id},headers:{...headers,origin:'https://app.nxgsoft.co.kr'},body:{action:'bind',id,confirm:true}};const r=response();await handler(req,r);assert.equal(r.statusCode,409);assert.equal(calls,0);
+ const get=response();await handler({...req,method:'GET'},get);assert.equal(get.payload.live,false);
+});

@@ -27,3 +27,10 @@ test('PG 후보 화면에는 마스킹 MID만, MKEY 조회하지 않음',async()
 test('Preview 이외에는 비활성화',()=>{assert.deepEqual(runtime({NXG_EVENT_TEST_ENABLED:'1',VERCEL_ENV:'production'}),{enabled:false});});
 test('RPC 전용 POST, 키는 서버 헤더에만 전달',async()=>{let call;const rpc=rpcClient('https://mock.invalid','dummy',async(url,opt)=>{call={url,opt};return {ok:true,json:async()=>true}});await rpc('nxg_event_pg_candidate_remove',{p_id:poolId});assert(!call.url.includes('dummy'));assert.equal(call.opt.method,'POST');assert.equal(call.opt.headers.apikey,'dummy');});
 test('고객/관리자 UI 스크립트 문법 정상, 결제키 미노출',()=>{for(const page of [EVENT_PAGE,ADMIN_PAGE]){const script=page.match(/<script>([\s\S]*?)<\/script>/)[1];assert.doesNotThrow(()=>new vm.Script(script));assert(!page.includes('MKEY'));}assert(EVENT_PAGE.includes('테스트 주문 저장'));assert(ADMIN_PAGE.includes('PG MID 후보'));});
+
+test('운영 행사장은 본사 세션과 실제 운영 주소만 허용한다',async()=>{
+ const cfg=runtime({VERCEL_ENV:'production',VERCEL_GIT_COMMIT_REF:'main',SUPABASE_URL:'https://mock.invalid',SUPABASE_SERVICE_ROLE_KEY:'test',ADMIN_SESSION_SECRET:secret});
+ assert.equal(cfg.production,true);assert.deepEqual(cfg.allowedOrigins,['https://app.nxgsoft.co.kr']);
+ let writes=0;const h=makeOrderHandler({read,rpc:async()=>{writes++;return {orderId,total:3000,status:'test_pending'}},production:true,secret,allowedOrigins:cfg.allowedOrigins,store:baseStore});
+ for(const [given,expected] of [[{},401],[headers,403],[{...headers,origin:'https://app.nxgsoft.co.kr'},200]]){const r=response();await h({...request,headers:given},r);assert.equal(r.code,expected)}assert.equal(writes,1);
+});
