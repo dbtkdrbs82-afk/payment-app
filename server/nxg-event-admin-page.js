@@ -56,11 +56,11 @@ async function loadPilot(data,version,group){
   box.append(node('p','행사장 전용 테스트 MID 미배정','muted'));
   for(const slot of data.slots.filter(s=>s.available)){const r=node('div',undefined,'row');r.append(node('b',slot.maskedMid+' · '+slot.cycle));const b=button('테스트 MID 확정',()=>bindPilot(group,slot));b.disabled=!state.live;r.append(b);box.append(r)}
  }
- const names={prepared:'인증 대기',confirming:'승인 확인 중',approved:'테스트 승인 완료 · 취소 확인 필요',review:'거래내역 확인 필요'};
+ const names={expired:'인증 만료 · 미승인',prepared:'인증 대기',confirming:'승인 확인 중',approved:'테스트 승인 완료 · 취소 확인 필요',review:'거래내역 확인 필요'};
  for(const o of data.orders){
   const prior=state.payments.find(p=>p.orderId===o.id),r=node('div',undefined,'row');
   const d=node('div');d.append(node('b','테스트 주문 '+o.id.slice(0,8)+' · '+Number(o.total).toLocaleString('ko-KR')+'원'),node('small',prior?(names[prior.status]||prior.status):'승인 전','muted'));if(prior){d.append(node('small','PG 주문번호: '+prior.pgOrderNo,'muted'));if(prior.approvalNumber)d.append(node('small',' · 승인번호: '+prior.approvalNumber+' · TID: '+prior.tid,'muted'))}r.append(d);
-  const b=button('실승인 테스트',()=>payPilot(group,o));b.disabled=!state.live||!state.slot||state.payments.length>0||Number(o.total)>Number(state.maxAmount)||Number(o.total)<100;r.append(b);box.append(r)
+  const b=button('실승인 테스트',()=>payPilot(group,o));b.disabled=!state.live||!state.slot||Boolean(prior)||state.payments.some(p=>p.status!=='expired')||Number(o.total)>Number(state.maxAmount)||Number(o.total)<100;r.append(b);box.append(r)
  }
  }catch(e){if(version===pgVersion&&group===editing)box.replaceChildren(node('p',e.message,'notice'));}
 }
