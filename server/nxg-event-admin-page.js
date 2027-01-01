@@ -1,11 +1,11 @@
 export const ADMIN_PAGE=`<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NXG PICK 행사장 관리</title>
-<style>*{box-sizing:border-box}body{margin:0;background:#f2f5fa;font:15px system-ui,sans-serif;color:#1c2a40}main{max-width:1100px;margin:auto;padding:20px}header{background:#102541;color:white;border-radius:14px;padding:19px;display:flex;align-items:center;justify-content:space-between;gap:12px}h1{font-size:23px;margin:4px 0}h2{font-size:18px}button,input,select{font:inherit}button{cursor:pointer;border:1px solid #b9c6d6;border-radius:8px;background:white;color:#233b59;padding:8px 12px;font-weight:700}button.primary{background:#1559e0;color:white;border:0;padding:11px 15px}button:disabled{cursor:not-allowed;opacity:.5}a{color:#1559e0}header a{color:#fff;font-weight:bold}.grid{display:grid;grid-template-columns:1fr 1.4fr;gap:14px;margin-top:16px}.card{background:#fff;border:1px solid #dce2ec;border-radius:13px;padding:16px}.row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:11px 0;border-bottom:1px solid #edf0f4}.row:last-child{border:0}.row b{display:block}.muted{color:#63758a;font-size:13px}.search{display:flex;gap:6px}input,select{border:1px solid #b9c6d6;border-radius:8px;padding:10px;width:100%;background:white}.search input{min-width:0;flex:1}.search button{white-space:nowrap}label{display:block;font-weight:750;margin:13px 0 5px}.pill{border-radius:7px;padding:4px 8px;background:#e7efff;color:#2151a6;font-size:12px;font-weight:800}.notice{padding:12px;border-radius:8px;background:#fff7df;color:#694b06;line-height:1.5}.qr{max-width:280px;width:100%;display:block;margin:12px auto}.hidden{display:none}.link{word-break:break-all}#save{width:100%;margin-top:15px}#statusMsg{min-height:22px}@media(max-width:760px){main{padding:12px}.grid{grid-template-columns:1fr}}</style>
-<main><header><div><span class="pill">PREVIEW 테스트</span><h1>행사장 관리</h1></div><a href="/pg-admin">관리자 돌아가기</a></header><p class="notice">본사 관리자 전용 · 실제 카드 결제 및 정산 미연동 · 기존 가맹점 정보 변경 없음.</p>
-<div class="grid"><section class="card"><div class="row"><h2>등록 행사장</h2><button id="new" class="primary">+ 신규 행사</button></div><div id="list">불러오는 중...</div><div id="qrArea" class="hidden"><h2>행사장 주문 QR</h2><img class="qr" id="qrImg" alt="행사장 주문 QR"><a id="orderLink" class="link" target="_blank" rel="noopener"></a><p><button id="copy">주소 복사</button> <a id="qrDownload" download="nxg-event-qr.png">QR 다운로드</a></p></div></section>
+<style>*{box-sizing:border-box}body{margin:0;background:#f2f5fa;font:15px system-ui,sans-serif;color:#1c2a40}main{max-width:1100px;margin:auto;padding:20px}header{background:#102541;color:white;border-radius:14px;padding:19px;display:flex;align-items:center;justify-content:space-between;gap:12px}h1{font-size:23px;margin:4px 0}h2{font-size:18px}button,input,select{font:inherit}button{cursor:pointer;border:1px solid #b9c6d6;border-radius:8px;background:white;color:#233b59;padding:8px 12px;font-weight:700}button.primary{background:#1559e0;color:white;border:0;padding:11px 15px}button:disabled{cursor:not-allowed;opacity:.5}a{color:#1559e0}header a{color:#fff;font-weight:bold}.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:14px;margin-top:16px}.card{min-width:0;overflow-wrap:anywhere;background:#fff;border:1px solid #dce2ec;border-radius:13px;padding:16px}.row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:11px 0;border-bottom:1px solid #edf0f4}.row:last-child{border:0}.row b{display:block;overflow-wrap:anywhere}.row>div{min-width:0}.row button{flex-shrink:0}.muted{color:#63758a;font-size:13px}.search{display:flex;gap:6px}input,select{border:1px solid #b9c6d6;border-radius:8px;padding:10px;width:100%;background:white}.search input{min-width:0;flex:1}.search button{white-space:nowrap}label{display:block;font-weight:750;margin:13px 0 5px}.pill{border-radius:7px;padding:4px 8px;background:#e7efff;color:#2151a6;font-size:12px;font-weight:800}.notice{padding:12px;border-radius:8px;background:#fff7df;color:#694b06;line-height:1.5}.qr{max-width:280px;width:100%;display:block;margin:12px auto}.hidden{display:none}.link{word-break:break-all}#save{width:100%;margin-top:15px}#statusMsg{min-height:22px}@media(max-width:760px){main{padding:12px}.grid{grid-template-columns:minmax(0,1fr)}header{padding:14px;flex-wrap:wrap}.card{padding:12px}.row{flex-wrap:wrap;align-items:flex-start}.row>div{flex:1;min-width:120px}.row button{min-height:42px}}</style>
+<main><header><div><span class="pill">행사장 본사 테스트</span><h1>행사장 관리</h1></div><a href="/pg-admin">관리자 돌아가기</a></header><p class="notice">본사 관리자 전용 · 테스트 주문 및 실승인 검증 · 실제 가맹점 정산 미연동.</p>
+<div class="grid"><section class="card"><div class="row"><h2>등록 행사장</h2><button id="new" class="primary">+ 신규 행사</button></div><div id="list">불러오는 중...</div><div id="qrArea" class="hidden"><h2>행사장 주문 QR (본사 검증용)</h2><img class="qr" id="qrImg" alt="행사장 주문 QR (본사 검증용)"><a id="orderLink" class="link" target="_blank" rel="noopener"></a><p><button id="copy">주소 복사</button> <a id="qrDownload" download="nxg-event-qr.png">QR 다운로드</a></p></div></section>
 <section class="card"><h2 id="formTitle">신규 행사장 등록</h2><label for="name">행사명</label><input id="name" maxlength="120" placeholder="예: 봄축제 푸드트럭 행사"><label for="state">행사 상태</label><select id="state"><option value="draft">준비중</option><option value="test">테스트 주문창 사용</option><option value="closed">종료</option></select>
 <label for="search">기존 가맹점 검색</label><div class="search"><input id="search" maxlength="40" placeholder="상호명 또는 가맹점 번호"><button id="searchBtn">검색</button></div><div id="searchResult"></div>
 <h2>참여 가맹점 <span id="count" class="pill">0곳</span></h2><div id="selected"></div><p class="muted">행사 QR은 동일하게 유지되며 참여 매장 변경은 즉시 테스트 주문창에 반영됩니다.</p>
-<button id="save" class="primary">행사장 저장</button><p id="statusMsg" aria-live="polite"></p><section id="pgSection" class="hidden"><h2>행사장 전용 PG MID 후보</h2><p class="notice">PG 보관함에서 후보만 연결합니다. 실제 MID 배정·예약·결제는 하지 않으며 사용 가능한 MID만 보관함에서 선택하세요. MID와 인증키는 고객에게 노출하지 않습니다.</p><div id="pgSlots"></div><label for="pgSelect">PG 보관함 항목 선택</label><select id="pgSelect"><option value="">선택</option></select><button id="pgAdd" type="button">+ PG MID 후보 등록</button><p id="pgMsg" class="muted"></p><div class="row"><h2>테스트 주문내역</h2><button id="pgRefresh">새로고침</button></div><div id="eventOrders"></div><h2>행사장 실승인 테스트</h2><div id="pilotArea"><p class="muted">상태 조회 중...</p></div></section></section></div></main>
+<button id="save" class="primary">행사장 저장</button><p id="statusMsg" aria-live="polite"></p><section id="pgSection" class="hidden"><h2>행사장 전용 PG MID 후보</h2><p class="notice">PG 보관함에서 후보만 연결합니다. 실제 MID 배정·예약·결제는 하지 않으며 사용 가능한 MID만 보관함에서 선택하세요. MID와 인증키는 고객에게 노출하지 않습니다.</p><div id="pgSlots"></div><label for="pgSelect">PG 보관함 항목 선택</label><select id="pgSelect"><option value="">선택</option></select><button id="pgAdd" type="button">+ PG MID 후보 등록</button><p id="pgMsg" class="muted"></p><div class="row"><h2>테스트 주문내역</h2><button id="pgRefresh">새로고침</button></div><div id="eventOrders"></div><h2>행사장 실승인 테스트</h2><div id="pilotArea"><p class="muted">상태 조회 중...</p></div><p id="pilotMsg" role="status" aria-live="polite"></p></section></section></div></main>
 <script>
 const ep='/api/nxg-event-admin',el=id=>document.getElementById(id),statusName={draft:'준비중',test:'테스트',closed:'종료'};
 let events=[],selected=new Map(),editing=null,busy=false,searchVersion=0,pgVersion=0,pgBusy=false;
@@ -59,19 +59,34 @@ async function bindPilot(group,slot){
 }
 function loadPgSdk(){
  if(window.KorpaySdk)return Promise.resolve();
- return new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='https://payments.korpay.com/js/korpay-sdk.js';s.onload=()=>resolve();s.onerror=()=>reject(Error('코페이 결제창을 불러올 수 없습니다.'));document.head.append(s)})
+ return new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='https://payments.korpay.com/js/korpay-sdk.js';const timer=setTimeout(()=>{s.remove();reject(Error('코페이 결제창 로딩 시간이 초과됐습니다. 승인 요청 전입니다.'))},15000);s.onload=()=>{clearTimeout(timer);resolve()};s.onerror=()=>{clearTimeout(timer);s.remove();reject(Error('코페이 결제창을 불러올 수 없습니다. 승인 요청 전입니다.'))};document.head.append(s)})
 }
+function pilotMessage(message){const box=el('pilotMsg');box.textContent=message;box.className=message?'notice':''}
 async function payPilot(group,o){
  if(pilotBusy||group!==editing)return;
  if(!window.confirm('실제 카드 '+Number(o.total).toLocaleString('ko-KR')+'원 승인 테스트입니다. 승인 이후 코페이에서 직접 취소해야 합니다. 진행할까요?'))return;
  pilotBusy=true;
+ let requested=false;
  try{
- await loadPgSdk();if(!window.KorpaySdk)throw Error('코페이 결제창 확인 필요.');
+ pilotMessage('코페이 결제창을 준비하고 있습니다.');
+ await loadPgSdk();if(typeof window.KorpaySdk?.payment!=='function')throw Error('코페이 결제창 확인 필요. 승인 요청 전입니다.');
  if(group!==editing)throw Error('행사장 확인 필요.');
+ requested=true;
  const {paymentData}=await pilotApi(group,'prepare',o.id);
- window.KorpaySdk.paymentTimeout=30000;
- window.KorpaySdk.payment('https://payments.korpay.com/v1',paymentData,{onStart:()=>{},onError:()=>{el('pilotArea').append(node('p','승인 여부를 먼저 확인해 주세요. 재결제하지 마세요.','notice'));}});
- }catch(e){el('pilotArea').append(node('p',e.message,'notice'))}finally{pilotBusy=false;if(group===editing)await loadPg()}
+ if(group!==editing)throw Error('행사장 확인 필요.');
+ // Use a fresh tap for payment SDK launch on mobile webviews. Never prepare again.
+ const launch=button('카드 결제창 열기',()=>{
+   launch.disabled=true;
+   if(group!==editing){pilotMessage('행사장 확인 필요. 재결제하지 마세요.');return;}
+   try{window.KorpaySdk.paymentTimeout=30000;
+   window.KorpaySdk.payment('https://payments.korpay.com/v1',paymentData,{onStart:()=>pilotMessage('카드 인증창을 열었습니다.'),onError:()=>pilotMessage('승인 여부를 먼저 확인해 주세요. 재결제하지 마세요.'),onClose:()=>{pilotMessage('결제창이 닫혔습니다. 승인 상태를 확인해 주세요. 재결제하지 마세요.');if(group===editing)loadPg()}});
+   }catch{pilotMessage('결제창 오류. 승인 여부를 확인해 주세요. 재결제하지 마세요.');}
+ });
+ pilotMessage(Number(o.total).toLocaleString('ko-KR')+'원 카드 결제창 열기 버튼을 눌러 인증을 진행해 주세요.');
+ el('pilotArea').replaceChildren(node('p','인증 준비 완료 · 페이지를 닫거나 새로고침하지 마세요.','notice'),launch);
+ return;
+ }catch(e){pilotMessage(requested?'승인 상태 확인이 필요합니다. 재결제하지 마세요.':e.message);if(group===editing)await loadPg()}
+ finally{pilotBusy=false}
 }
 el('pgAdd').onclick=()=>{if(el('pgSelect').value)changePg('add',el('pgSelect').value);else el('pgMsg').textContent='보관함 MID 후보를 선택해주세요.'};el('pgRefresh').onclick=loadPg;
 reset();refresh().catch(e=>{el('list').textContent=e.message;msg(e.message)});

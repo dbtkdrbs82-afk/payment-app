@@ -1,5 +1,5 @@
 import {EventError, UUID,loadEvent,quoteCart,makeRestReader} from './nxg-event-core.js';
-import {AdminEventError,requireMaster,sameOrigin,previewOrigin} from './nxg-event-admin-core.js';
+import {AdminEventError,requireMaster,sameOrigin,eventEnvironment} from './nxg-event-admin-core.js';
 const uuid=v=>typeof v==='string'&&UUID.test(v);
 export function rpcClient(base,key,fetcher=fetch){
  const root=String(base).replace(/\/$/,'')+'/rest/v1/rpc/';
@@ -9,12 +9,13 @@ export function rpcClient(base,key,fetcher=fetch){
   return response.json();
  };
 }
-export function makeOrderHandler({read,rpc,enabled=true}){
+export function makeOrderHandler({read,rpc,enabled=true,production=false,secret,allowedOrigins,store}){
  return async function handler(req,res){
   res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');
   if(!enabled)return res.status(404).json({error:'테스트 기능 비활성'});
   if(req.method!=='POST')return res.status(405).json({error:'POST 요청만 가능합니다.'});
   try{
+   if(production){await requireMaster(req.headers,secret,store);if(!sameOrigin(req.headers,allowedOrigins))throw new AdminEventError(403,'관리자 페이지에서 다시 시도해 주세요.');}
    const id=req.query?.event,body=typeof req.body==='string'?JSON.parse(req.body):req.body;
    if(!uuid(id)||!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(k=>!['items','requestId'].includes(k))||!uuid(body.requestId))throw new EventError(400,'테스트 주문 요청 확인 필요');
    const event=await loadEvent(read,id);
@@ -23,7 +24,7 @@ export function makeOrderHandler({read,rpc,enabled=true}){
    const result=await rpc('nxg_event_create_test_order',{p_event_id:id,p_request_id:body.requestId,p_items:items,p_expected_total:quoted.publicQuote.total});
    if(!result||result.status!=='test_pending'||!uuid(result.orderId)||Number(result.total)!==quoted.publicQuote.total)throw new EventError(503,'저장 상태 확인 필요');
    return res.status(200).json({orderId:result.orderId,total:Number(result.total),groups:quoted.publicQuote.groups,status:'test_pending'});
-  }catch(e){return res.status(e instanceof EventError?e.status:e instanceof SyntaxError?400:503).json({error:e instanceof EventError?e.message:'테스트 주문 확인 필요'});}
+  }catch(e){return res.status(e instanceof EventError||e instanceof AdminEventError?e.status:e instanceof SyntaxError?400:503).json({error:e instanceof EventError||e instanceof AdminEventError?e.message:'테스트 주문 확인 필요'});}
  };
 }
 function mask(mid){return mid?'••••'+String(mid).slice(-4):'사용 불가'}
@@ -69,9 +70,10 @@ export function makePgHandler({store,secret,allowedOrigins,enabled=true}){
  };
 }
 export function runtime(env){
- const enabled=env.NXG_EVENT_TEST_ENABLED==='1'&&env.VERCEL_ENV==='preview';
+ const cfg=eventEnvironment(env);
  const base=env.SUPABASE_URL||env.VITE_SUPABASE_URL,key=env.SUPABASE_SERVICE_ROLE_KEY,secret=env.ADMIN_SESSION_SECRET;
- if(!enabled)return {enabled:false};
- if(!base||!key)throw new EventError(503,'테스트 연결 설정 확인 필요');
- return {enabled,read:makeRestReader(base,key),rpc:rpcClient(base,key),secret,allowedOrigins:[previewOrigin(env),previewOrigin({VERCEL_URL:env.VERCEL_URL})]};
+ if(!cfg.enabled)return {enabled:false};
+ if(!base||!key||(cfg.production&&!secret))throw new EventError(503,'테스트 연결 설정 확인 필요');
+ const read=makeRestReader(base,key),rpc=rpcClient(base,key);
+ return {...cfg,read,rpc,secret,store:makePgStore(read,rpc)};
 }

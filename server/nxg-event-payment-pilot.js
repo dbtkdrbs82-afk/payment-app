@@ -1,5 +1,5 @@
 import {createHash,randomBytes,randomUUID} from 'node:crypto';
-import {AdminEventError,requireMaster,sameOrigin,previewOrigin} from './nxg-event-admin-core.js';
+import {AdminEventError,requireMaster,sameOrigin} from './nxg-event-admin-core.js';
 import {EventError,UUID} from './nxg-event-core.js';
 import {runtime,makePgStore} from './nxg-event-order-core.js';
 const text=v=>typeof v==='string'?v.trim():'';
@@ -22,11 +22,12 @@ export function pilotConfig(env){
  if(!cfg.enabled)return {enabled:false};
  // Separate activation after approval of the dedicated MID and its return/noti route.
  // Default: status inspection only; no allocation, preparation, or provider request.
- const maxAmount=Number(env.NXG_EVENT_PILOT_MAX_AMOUNT);
+ const maxAmount=cfg.production?2123:Number(env.NXG_EVENT_PILOT_MAX_AMOUNT);
+ const testEventId=cfg.production?'3d77b815-6539-4d28-993e-b97af1c5c401':null;
  let returnUrl=null;
  try{const u=new URL(env.SUPABASE_URL||env.VITE_SUPABASE_URL);if(u.protocol==='https:'&&/^[a-z0-9-]+\.supabase\.co$/i.test(u.hostname))returnUrl=u.origin+'/functions/v1/nxg-event-pilot-return';}catch{}
- const live=env.NXG_EVENT_PILOT_ENABLED==='1'&&env.VERCEL_GIT_COMMIT_REF==='feature/nxg-event-test-20270101'&&Number.isSafeInteger(maxAmount)&&maxAmount>=100&&Boolean(returnUrl);
- return {...cfg,live,maxAmount,origin:previewOrigin(env),returnUrl,store:makePgStore(cfg.read,cfg.rpc)};
+ const live=Boolean(returnUrl)&&(cfg.production?env.NXG_EVENT_PRODUCTION_PILOT_ENABLED==='1':env.NXG_EVENT_PILOT_ENABLED==='1'&&env.VERCEL_GIT_COMMIT_REF==='feature/nxg-event-test-20270101'&&Number.isSafeInteger(maxAmount)&&maxAmount>=100);
+ return {...cfg,live,maxAmount,testEventId,returnUrl,store:makePgStore(cfg.read,cfg.rpc)};
 }
 export function sdkData(row,token,returnUrl,now=new Date()){
  const amount=Number(row?.amount),mid=text(row?.mid),mkey=text(row?.mkey),order=text(row?.pgOrderNo);
@@ -45,21 +46,21 @@ function input(req){
 }
 function err(e){return e instanceof AdminEventError||e instanceof EventError?e.message:'행사장 실승인 테스트 확인 필요';}
 function headers(res){res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');}
-export function makePilotAdmin({enabled,live,maxAmount,origin,returnUrl,allowedOrigins,secret,store,rpc}){
+export function makePilotAdmin({enabled,live,maxAmount,testEventId=null,origin,returnUrl,allowedOrigins,secret,store,rpc}){
  return async function handler(req,res){
   headers(res);
   if(!enabled)return res.status(404).json({error:'테스트 기능 비활성'});
   try{
    await requireMaster(req.headers,secret,store);
    const event=req.query?.event;if(!validUuid(event))throw new AdminEventError(400,'행사장 확인 필요');
-   const e=await store.event(event);if(!e)throw new AdminEventError(404,'행사장 확인 필요');
+   const e=await store.event(event),eventLive=live&&(!testEventId||event===testEventId);if(!e)throw new AdminEventError(404,'행사장 확인 필요');
    if(req.method==='GET'){
     const out=await rpc('nxg_event_pilot_status',{p_event_id:event});
-    return res.status(200).json({live:Boolean(live),maxAmount:live?maxAmount:null,slot:out.slot,payments:out.payments});
+    return res.status(200).json({live:Boolean(eventLive),maxAmount:eventLive?maxAmount:null,slot:out.slot,payments:out.payments});
    }
    if(req.method!=='POST')return res.status(405).json({error:'POST 요청만 가능합니다.'});
    if(!sameOrigin(req.headers,allowedOrigins))throw new AdminEventError(403,'관리자 페이지에서 다시 시도해 주세요.');
-   if(!live||e.status!=='test')throw new AdminEventError(409,'실승인 테스트는 아직 활성화되지 않았습니다.');
+   if(!eventLive||e.status!=='test')throw new AdminEventError(409,'실승인 테스트는 아직 활성화되지 않았습니다.');
    const body=input(req);
    if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(k=>!['action','id','confirm'].includes(k))||!validUuid(body.id)||body.confirm!==true)throw new AdminEventError(400,'테스트 요청 확인 필요');
    if(body.action==='bind'){
