@@ -5,6 +5,7 @@ import {readFileSync} from 'node:fs';
 import {sdkData,approvedFields,pilotConfig,makePilotAdmin,makePilotReturn} from '../server/nxg-event-payment-pilot.js';
 const id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',order='NXGEVT'+'a'.repeat(32),token='b'.repeat(32),mid='mock-mid',secret='mock-secret',origin='https://payment-app-lv6a-test-nxg-s-projects.vercel.app';
 const response=()=>({statusCode:0,headers:{},payload:null,setHeader(k,v){this.headers[k]=v},status(n){this.statusCode=n;return this},json(x){this.payload=x;return this},send(x){this.payload=x;return this}});
+const returnUrl='https://exampleproject.supabase.co/functions/v1/nxg-event-pilot-return';
 const cb={method:'POST',headers:{},body:{resultCode:'0000',merchantId:mid,orderNumber:order,amount:2123,reserved:token,paymentKey:'fake-authorization-token'}};
 const result={resultCode:'3001',merchantId:mid,orderNumber:order,amount:2123,tid:'TEST-TID',card:{approvalNumber:'TEST-APPROVAL',cardNumber:'never-save'},approvedAt:'20270101123456'};
 function session(role='MASTER'){
@@ -13,17 +14,17 @@ function session(role='MASTER'){
  return {headers:{cookie:'nxg_admin_session='+body+'.'+sig,origin},store:{actor:async()=>({id:1,login_id:'test-user',status:'사용중',role}),event:async()=>({id,status:'test'})}};
 }
 test('default and production are not allowed to start a real approval',()=>{
- const env={NXG_EVENT_TEST_ENABLED:'1',VERCEL_ENV:'preview',VERCEL_BRANCH_URL:origin.slice(8),VERCEL_URL:origin.slice(8),SUPABASE_URL:'https://db.invalid',SUPABASE_SERVICE_ROLE_KEY:'fake-service-key',ADMIN_SESSION_SECRET:secret,VERCEL_GIT_COMMIT_REF:'feature/nxg-event-test-20270101'};
+ const env={NXG_EVENT_TEST_ENABLED:'1',VERCEL_ENV:'preview',VERCEL_BRANCH_URL:origin.slice(8),VERCEL_URL:origin.slice(8),SUPABASE_URL:'https://exampleproject.supabase.co',SUPABASE_SERVICE_ROLE_KEY:'fake-service-key',ADMIN_SESSION_SECRET:secret,VERCEL_GIT_COMMIT_REF:'feature/nxg-event-test-20270101'};
  assert.equal(pilotConfig(env).live,false);
  assert.equal(pilotConfig({...env,VERCEL_ENV:'production',NXG_EVENT_PILOT_ENABLED:'1',NXG_EVENT_PILOT_MAX_AMOUNT:'2123'}).enabled,false);
  assert.equal(pilotConfig({...env,VERCEL_GIT_COMMIT_REF:'main',NXG_EVENT_PILOT_ENABLED:'1',NXG_EVENT_PILOT_MAX_AMOUNT:'2123'}).live,false);
  assert.equal(pilotConfig({...env,NXG_EVENT_PILOT_ENABLED:'1',NXG_EVENT_PILOT_MAX_AMOUNT:'2123'}).live,true);
 });
 test('signed SDK request uses only stored amount and no MKEY exposure',()=>{
- const out=sdkData({mid,mkey:'fake-mkey',pgOrderNo:order,amount:2123},token,origin,new Date('2027-01-01T00:00:00Z'));
+ const out=sdkData({mid,mkey:'fake-mkey',pgOrderNo:order,amount:2123},token,returnUrl,new Date('2027-01-01T00:00:00Z'));
  assert.equal(out.ediDate,'20270101090000');
  assert.equal(out.hashKey,createHash('sha256').update(mid+'20270101090000'+'2123'+'fake-mkey').digest('hex'));
- assert.equal(out.amount,2123);assert.equal(out.returnUrl,origin+'/api/nxg-event-payment-return');assert.equal(out.reserved,token);
+ assert.equal(out.amount,2123);assert.equal(out.returnUrl,returnUrl);assert.equal(out.reserved,token);
  assert.ok(!JSON.stringify(out).includes('fake-mkey'));
 });
 test('provider approval requires exact MID/order/amount and true approval identity',()=>{
@@ -46,7 +47,7 @@ test('read-only status visible even when activation off',async()=>{
 });
 test('admin preparation passes only validated internal identifiers; no client amount or MID accepted',async()=>{
  const {headers,store}=session(),calls=[];const rpc=async(n,p)=>{calls.push([n,p]);return {mid,mkey:'server-only',amount:2123,pgOrderNo:p.p_pg_order_no}};
- const handler=makePilotAdmin({enabled:true,live:true,secret,store,rpc,origin,allowedOrigins:[origin],maxAmount:2123});
+ const handler=makePilotAdmin({enabled:true,live:true,secret,store,rpc,origin,returnUrl,allowedOrigins:[origin],maxAmount:2123});
  let r=response();await handler({method:'POST',query:{event:id},headers,body:{action:'prepare',id,confirm:true,amount:1}},r);assert.equal(r.statusCode,400);assert.equal(calls.length,0);
  r=response();await handler({method:'POST',query:{event:id},headers,body:{action:'prepare',id,confirm:true}},r);
  assert.equal(r.statusCode,200);assert.equal(r.payload.paymentData.amount,2123);assert.ok(!JSON.stringify(r.payload).includes('server-only'));assert.equal(calls[0][0],'nxg_event_pilot_prepare');
