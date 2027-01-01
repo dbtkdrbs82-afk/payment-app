@@ -48,11 +48,11 @@ export function previewOrigin(env){
   if(!/^payment-app-lv6a-[a-z0-9-]+-nxg-s-projects\.vercel\.app$/i.test(host))throw new AdminEventError(503,'테스트 주소를 확인해 주세요.');
   return 'https://'+host;
 }
-// Production access is restricted to the existing official NXG admin domain.
+// Production access is limited to the verified NXG administrator domains.
 // The customer catalogue/order routes additionally require a verified MASTER session in production.
 export const PRODUCTION_EVENT_ORIGIN='https://app.nxgsoft.co.kr';
 export function eventEnvironment(env){
-  if(env.VERCEL_ENV==='production'&&env.VERCEL_GIT_COMMIT_REF==='main')return {enabled:true,production:true,origin:PRODUCTION_EVENT_ORIGIN,allowedOrigins:[PRODUCTION_EVENT_ORIGIN]};
+  if(env.VERCEL_ENV==='production'&&env.VERCEL_GIT_COMMIT_REF==='main')return {enabled:true,production:true,origin:PRODUCTION_EVENT_ORIGIN,allowedOrigins:[PRODUCTION_EVENT_ORIGIN,'https://payment-app-ybtf.vercel.app']};
   if(env.VERCEL_ENV==='preview'&&env.NXG_EVENT_TEST_ENABLED==='1')return {enabled:true,production:false,origin:previewOrigin(env),allowedOrigins:[previewOrigin(env),previewOrigin({VERCEL_URL:env.VERCEL_URL})]};
   return {enabled:false};
 }
