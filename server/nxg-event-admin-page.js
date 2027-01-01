@@ -27,7 +27,19 @@ async function pgApi(path='',opt={}){if(!editing)throw Error('행사장을 먼�
 async function loadPg(){if(!editing)return;const version=++pgVersion,selectedId=editing;el('pgMsg').textContent='조회 중...';const slots=el('pgSlots'),pool=el('pgSelect'),orders=el('eventOrders');slots.replaceChildren();const placeholder=node('option','선택');placeholder.value='';pool.replaceChildren(placeholder);orders.replaceChildren();el('pilotArea').replaceChildren(node('p','상태 조회 중...','muted'));try{const data=await pgApi();if(version!==pgVersion||selectedId!==editing)return;for(const slot of data.slots){const row=node('div',undefined,'row');const d=node('div');d.append(node('b',slot.maskedMid),node('small',(slot.cycle||'')+' · '+(slot.available?'후보 등록':'보관함 확인 필요')+' · 월 한도 '+Number(slot.monthlyLimit).toLocaleString('ko-KR')+'원','muted'));row.append(d,button('후보 제외',()=>changePg('remove',slot.id)));slots.append(row)}if(!data.slots.length)slots.append(node('p','등록한 PG 후보가 없습니다.','muted'));for(const p of data.pool){const o=node('option',p.maskedMid+' · '+p.cycle+' 정산');o.value=p.id;pool.append(o)}for(const o of data.orders){const row=node('div',undefined,'row');const d=node('div');d.append(node('b','테스트 주문 '+o.id.slice(0,8)),node('small','결제 전 · '+o.allocations.map(x=>x.name+' '+Number(x.amount).toLocaleString('ko-KR')+'원').join(' / '),'muted'));row.append(d,node('b',Number(o.total).toLocaleString('ko-KR')+'원'));orders.append(row)}if(!data.orders.length)orders.append(node('p','아직 테스트 주문이 없습니다.','muted'));el('pgMsg').textContent='PG 후보 '+data.slots.length+'개 · 보관함 유지';await loadPilot(data,version,selectedId);}catch(e){if(version===pgVersion)el('pgMsg').textContent=e.message}}
 async function changePg(action,id){if(pgBusy||!id||!editing)return;pgBusy=true;el('pgAdd').disabled=true;const group=editing;try{await pgApi('',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,id})});if(group===editing)await loadPg();}catch(e){el('pgMsg').textContent=e.message}finally{pgBusy=false;el('pgAdd').disabled=false}}
 
-let pilotBusy=false;
+let pilotBusy=false,pilotDiagnostic='';
+function paymentPolicyMessage(e){
+ const directive=String(e.effectiveDirective||'');
+ if(!['frame-src','child-src','form-action','script-src-elem','connect-src'].includes(directive))return '';
+ let source='브라우저 내부 주소';
+ try{const u=new URL(e.blockedURI);if(['https:','http:'].includes(u.protocol))source=u.origin;else source=u.protocol;}catch{}
+ return '결제창 연결 차단: '+directive+' · '+source+' · 재결제하지 마세요.';
+}
+document.addEventListener('securitypolicyviolation',e=>{
+ if(!pilotBusy&&!el('pilotArea').textContent.includes('인증 준비 완료'))return;
+ const message=paymentPolicyMessage(e);
+ if(message){pilotDiagnostic=message;pilotMessage(message)}
+});
 async function pilotApi(group,action=null,id=null){
  const opt=action?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,id,confirm:true})}:{};
  const r=await fetch('/api/nxg-event-payment?event='+encodeURIComponent(group),opt),data=await r.json();
@@ -61,11 +73,12 @@ function loadPgSdk(){
  if(window.KorpaySdk)return Promise.resolve();
  return new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='https://payments.korpay.com/js/korpay-sdk.js';const timer=setTimeout(()=>{s.remove();reject(Error('코페이 결제창 로딩 시간이 초과됐습니다. 승인 요청 전입니다.'))},15000);s.onload=()=>{clearTimeout(timer);resolve()};s.onerror=()=>{clearTimeout(timer);s.remove();reject(Error('코페이 결제창을 불러올 수 없습니다. 승인 요청 전입니다.'))};document.head.append(s)})
 }
-function pilotMessage(message){const box=el('pilotMsg');box.textContent=message;box.className=message?'notice':''}
+function pilotMessage(message){const box=el('pilotMsg');box.textContent=pilotDiagnostic||message;box.className=(pilotDiagnostic||message)?'notice':''}
 async function payPilot(group,o){
  if(pilotBusy||group!==editing)return;
  if(!window.confirm('실제 카드 '+Number(o.total).toLocaleString('ko-KR')+'원 승인 테스트입니다. 승인 이후 코페이에서 직접 취소해야 합니다. 진행할까요?'))return;
  pilotBusy=true;
+ pilotDiagnostic='';
  let requested=false;
  try{
  pilotMessage('코페이 결제창을 준비하고 있습니다.');
