@@ -1,0 +1,36 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import {createHmac} from 'node:crypto';
+import {makeOrderHandler,makePgHandler,makePgStore,rpcClient,runtime} from '../server/nxg-event-order-core.js';
+import {EVENT_PAGE} from '../server/nxg-event-page.js';
+import {ADMIN_PAGE} from '../server/nxg-event-admin-page.js';
+const eventId='3d77b815-6539-4d28-993e-b97af1c5c401',requestId='11111111-2222-4333-8444-555555555555',orderId='22222222-2222-4333-8444-555555555555',poolId='33333333-2222-4333-8444-555555555555';
+const members=[40,42,43].map((id,i)=>({id:'11111111-1111-4111-8111-11111111111'+i,merchant_id:id,sort_order:i}));
+const sample={nxg_event_groups:[{id:eventId,name:'행사장',status:'test'}],nxg_event_group_members:members,merchants:[40,42,43].map(id=>({id,merchant_name:'매장 '+id,status:'운영'})),products:[40,42,43].map((id,i)=>({id:i+1,merchant_id:id,product_name:'상품',price:1000,status:'판매중'}))};
+const read=async table=>sample[table]||[];
+const request={method:'POST',query:{event:eventId},body:{requestId,items:[1,2,3].map(productId=>({productId,quantity:1}))}};
+const response=()=>({setHeader(){},status(n){this.code=n;return this},json(b){this.body=b;return this}});
+test('실제 테스트 주문 API: 서버 기준 금액 3천원 및 자식 배분만 저장 요청',async()=>{let args;const h=makeOrderHandler({read,rpc:async(name,p)=>{args={name,p};return {orderId,total:3000,status:'test_pending'}}});const r=response();await h(request,r);assert.equal(r.code,200);assert.equal(args.name,'nxg_event_create_test_order');assert.equal(args.p.p_expected_total,3000);assert.equal(r.body.groups.length,3);assert.equal(r.body.status,'test_pending');assert(!JSON.stringify(r.body).includes('merchantId'));});
+test('가격 변조, 가맹점 범위 외 상품은 저장 이전 차단',async()=>{let writes=0;const h=makeOrderHandler({read,rpc:async()=>writes++});for(const items of [[{productId:999,quantity:1}],[{productId:1,quantity:1,price:1}]]){const r=response();await h({...request,body:{requestId,items}},r);assert(r.code>=400);}assert.equal(writes,0);});
+test('서버 결과 금액 불일치 시 성공 처리 차단',async()=>{let r=response();await makeOrderHandler({read,rpc:async()=>({orderId,status:'test_pending',total:1})})(request,r);assert.equal(r.code,503);});
+test('같은 요청 ID를 RPC에 유지해 재시도 중복 방지',async()=>{const args=[];const h=makeOrderHandler({read,rpc:async(n,p)=>{args.push(p);return {orderId,total:3000,status:'test_pending'}}});await h(request,response());await h(request,response());assert.deepEqual(args[0],args[1]);});
+const secret='dummy-test-key';const body=Buffer.from(JSON.stringify({id:1,login_id:'master',role:'MASTER',exp:Date.now()+100000})).toString('base64url');
+const token=body+'.'+createHmac('sha256',secret).update(body).digest('base64url');
+const origin='https://payment-app-lv6a-git-feature-nxg-event-te-32ac6d-nxg-s-projects.vercel.app';
+const headers={cookie:'nxg_admin_session='+token,origin};
+const master={id:1,login_id:'master',role:'MASTER',status:'사용중'};
+const baseStore={actor:async()=>master,event:async()=>sample.nxg_event_groups[0],config:async()=>({slots:[],pool:[],orders:[]}),add:async()=>poolId,remove:async()=>true};
+test('PG 후보: 무인증·일반권한·교차 사이트 요청 거부',async()=>{let writes=0;const req={method:'POST',query:{event:eventId},body:{action:'add',id:poolId}};const store={...baseStore,add:async()=>writes++};for(const h of [{handler:makePgHandler({store,secret,allowedOrigins:[origin]}),headers:{}},{handler:makePgHandler({store:{...store,actor:async()=>({...master,role:'AGENCY'})},secret,allowedOrigins:[origin]}),headers},{handler:makePgHandler({store,secret,allowedOrigins:[origin]}),headers:{...headers,origin:'https://evil.invalid'}}]){const r=response();await h.handler({...req,headers:h.headers},r);assert(r.code>=400)}assert.equal(writes,0);});
+test('PG 후보 등록/제외는 전용 API RPC만 호출',async()=>{const saves=[];const h=makePgHandler({store:{...baseStore,add:async(...a)=>saves.push(['add',...a]),remove:async(...a)=>saves.push(['remove',...a])},secret,allowedOrigins:[origin]});for(const action of ['add','remove']){const r=response();await h({method:'POST',query:{event:eventId},headers,body:{action,id:poolId}},r);assert.equal(r.body.mode,'candidate-only')}assert.deepEqual(saves,[['add',eventId,poolId],['remove',eventId,poolId]]);});
+test('PG 후보 화면에는 마스킹 MID만, MKEY 조회하지 않음',async()=>{const queries=[];const store=makePgStore(async (table,params)=>{queries.push([table,params]);return {nxg_event_pg_candidates:[],korpay_mid_pool:[{id:poolId,mid:'privateMID9999',mid_type:'pg',settlement_cycle:'1일'}],nxg_event_test_orders:[]}[table]||[]},async()=>{});const data=await store.config(eventId);assert.equal(data.pool[0].maskedMid,'••••9999');assert(!JSON.stringify(data).includes('privateMID'));assert(!JSON.stringify(queries).includes('mkey'));});
+test('Preview 이외에는 비활성화',()=>{assert.deepEqual(runtime({NXG_EVENT_TEST_ENABLED:'1',VERCEL_ENV:'production'}),{enabled:false});});
+test('RPC 전용 POST, 키는 서버 헤더에만 전달',async()=>{let call;const rpc=rpcClient('https://mock.invalid','dummy',async(url,opt)=>{call={url,opt};return {ok:true,json:async()=>true}});await rpc('nxg_event_pg_candidate_remove',{p_id:poolId});assert(!call.url.includes('dummy'));assert.equal(call.opt.method,'POST');assert.equal(call.opt.headers.apikey,'dummy');});
+test('고객/관리자 UI 스크립트 문법 정상, 결제키 미노출',()=>{for(const page of [EVENT_PAGE,ADMIN_PAGE]){const script=page.match(/<script>([\s\S]*?)<\/script>/)[1];assert.doesNotThrow(()=>new vm.Script(script));assert(!page.includes('MKEY'));}assert(EVENT_PAGE.includes('테스트 주문 저장'));assert(ADMIN_PAGE.includes('PG MID 후보'));});
+
+test('운영 행사장은 본사 세션과 실제 운영 주소만 허용한다',async()=>{
+ const cfg=runtime({VERCEL_ENV:'production',VERCEL_GIT_COMMIT_REF:'main',SUPABASE_URL:'https://mock.invalid',SUPABASE_SERVICE_ROLE_KEY:'test',ADMIN_SESSION_SECRET:secret});
+ assert.equal(cfg.production,true);assert.deepEqual(cfg.allowedOrigins,['https://app.nxgsoft.co.kr']);
+ let writes=0;const h=makeOrderHandler({read,rpc:async()=>{writes++;return {orderId,total:3000,status:'test_pending'}},production:true,secret,allowedOrigins:cfg.allowedOrigins,store:baseStore});
+ for(const [given,expected] of [[{},401],[headers,403],[{...headers,origin:'https://app.nxgsoft.co.kr'},200]]){const r=response();await h({...request,headers:given},r);assert.equal(r.code,expected)}assert.equal(writes,1);
+});

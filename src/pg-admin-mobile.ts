@@ -623,6 +623,12 @@ const escapeHtml = (
           z-index: 40;
         }
   
+        .nxg-mobile-admin-tabs.event-master {
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+        }
+        .nxg-mobile-admin-tabs.event-master .nxg-mobile-admin-tab {
+          font-size: 12px;
+        }
         .nxg-mobile-admin-tabs.manager {
           grid-template-columns:
             repeat(2, 1fr);
@@ -978,7 +984,7 @@ const escapeHtml = (
   
   
           <nav
-            class="nxg-mobile-admin-tabs"
+            class="nxg-mobile-admin-tabs ${adminRole === 'MASTER' ? 'event-master' : ''}"
           >
   
             <button
@@ -1014,6 +1020,7 @@ const escapeHtml = (
                   </button>
 
   
+            ${adminRole === 'MASTER' ? '<button type="button" class="nxg-mobile-admin-tab" data-mobile-admin-page="event">행사장관리</button>' : ''}
           </nav>
   
   
@@ -3995,6 +4002,10 @@ const escapeHtml = (
             'click',
             () => {
   
+              if (tab.dataset.mobileAdminPage === 'event') {
+                if (adminRole === 'MASTER') location.href = '/api/nxg-event-admin?view=page'
+                return
+              }
               const page =
                 tab.dataset
                   .mobileAdminPage as
