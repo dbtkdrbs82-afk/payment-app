@@ -23,16 +23,18 @@ export function pilotConfig(env){
  // Separate activation after approval of the dedicated MID and its return/noti route.
  // Default: status inspection only; no allocation, preparation, or provider request.
  const maxAmount=Number(env.NXG_EVENT_PILOT_MAX_AMOUNT);
- const live=env.NXG_EVENT_PILOT_ENABLED==='1'&&env.VERCEL_GIT_COMMIT_REF==='feature/nxg-event-test-20270101'&&Number.isSafeInteger(maxAmount)&&maxAmount>=100;
- return {...cfg,live,maxAmount,origin:previewOrigin(env),store:makePgStore(cfg.read,cfg.rpc)};
+ let returnUrl=null;
+ try{const u=new URL(env.SUPABASE_URL||env.VITE_SUPABASE_URL);if(u.protocol==='https:'&&/^[a-z0-9-]+\.supabase\.co$/i.test(u.hostname))returnUrl=u.origin+'/functions/v1/nxg-event-pilot-return';}catch{}
+ const live=env.NXG_EVENT_PILOT_ENABLED==='1'&&env.VERCEL_GIT_COMMIT_REF==='feature/nxg-event-test-20270101'&&Number.isSafeInteger(maxAmount)&&maxAmount>=100&&Boolean(returnUrl);
+ return {...cfg,live,maxAmount,origin:previewOrigin(env),returnUrl,store:makePgStore(cfg.read,cfg.rpc)};
 }
-export function sdkData(row,token,origin,now=new Date()){
+export function sdkData(row,token,returnUrl,now=new Date()){
  const amount=Number(row?.amount),mid=text(row?.mid),mkey=text(row?.mkey),order=text(row?.pgOrderNo);
  if(!validAmount(amount)||!mid||!mkey||!/^NXGEVT[0-9a-f]{32}$/.test(order)||!(/^[0-9a-f]{32}$/.test(token)))throw new Error('Invalid payment preparation');
  const date=ediDate(now);
  // The hosted PG SDK needs the public merchant identifier and signed amount.
  // MKEY never leaves the server.
- return {merchantId:mid,productName:'NXG 행사장 결제 테스트',orderNumber:order,amount,payMethod:'card',returnUrl:origin+'/api/nxg-event-payment-return',ediDate:date,hashKey:hash(mid+date+String(amount)+mkey),customerName:'NXG 행사장 테스트',reserved:token,language:'ko'};
+ return {merchantId:mid,productName:'NXG 행사장 결제 테스트',orderNumber:order,amount,payMethod:'card',returnUrl,ediDate:date,hashKey:hash(mid+date+String(amount)+mkey),customerName:'NXG 행사장 테스트',reserved:token,language:'ko'};
 }
 function input(req){
  if(typeof req.body==='string'){
@@ -43,7 +45,7 @@ function input(req){
 }
 function err(e){return e instanceof AdminEventError||e instanceof EventError?e.message:'행사장 실승인 테스트 확인 필요';}
 function headers(res){res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');}
-export function makePilotAdmin({enabled,live,maxAmount,origin,allowedOrigins,secret,store,rpc}){
+export function makePilotAdmin({enabled,live,maxAmount,origin,returnUrl,allowedOrigins,secret,store,rpc}){
  return async function handler(req,res){
   headers(res);
   if(!enabled)return res.status(404).json({error:'테스트 기능 비활성'});
@@ -68,7 +70,7 @@ export function makePilotAdmin({enabled,live,maxAmount,origin,allowedOrigins,sec
    // Random one-use order number and callback secret; the browser cannot choose MID or amount.
    const pgOrder='NXGEVT'+randomUUID().replace(/-/g,''),token=randomBytes(16).toString('hex');
    const row=await rpc('nxg_event_pilot_prepare',{p_event_id:event,p_order_id:body.id,p_pg_order_no:pgOrder,p_token_hash:hash(token),p_max_amount:maxAmount});
-   return res.status(200).json({success:true,paymentData:sdkData(row,token,origin)});
+   return res.status(200).json({success:true,paymentData:sdkData(row,token,returnUrl)});
   }catch(e){return res.status(e instanceof AdminEventError||e instanceof EventError?e.status:e instanceof SyntaxError?400:503).json({error:err(e)});}
  };
 }
