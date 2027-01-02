@@ -4,8 +4,8 @@ const ID = /^[1-9][0-9]{0,18}$/;
 export class EventError extends Error {
   constructor(status,message){super(message);this.status=status}
 }
-export function createCatalog(event, members, merchants, products) {
-  if (!event || event.status !== 'test') throw new EventError(404,'테스트 행사장이 없습니다.');
+export function createCatalog(event, members, merchants, products, allowActive=false) {
+  if (!event || (event.status !== 'test' && !(allowActive && event.status === 'active'))) throw new EventError(404,'테스트 행사장이 없습니다.');
   const active = new Map(merchants.filter(m=>m.status==='운영').map(m=>[String(m.id),String(m.merchant_name||'').trim()]));
   const categories = [];
   const byMerchant = new Map();
@@ -28,7 +28,7 @@ export function createCatalog(event, members, merchants, products) {
     category.products.push(publicProduct);
     byProduct.set(productId,{...publicProduct,merchantId,category});
   }
-  return {catalog:{event:{id:String(event.id),name:String(event.name)},categories},byProduct};
+  return {catalog:{event:{id:String(event.id),name:String(event.name)},categories},byProduct,status:event.status};
 }
 export function quoteCart(index, raw) {
   if(!Array.isArray(raw)||!raw.length||raw.length>100)throw new EventError(400,'상품을 선택해 주세요.');
@@ -68,16 +68,16 @@ export function makeRestReader(base,key,fetcher=fetch){
     throw new EventError(503,'상품 목록 조회 범위를 확인해 주세요.');
   };
 }
-export async function loadEvent(read,eventId){
+export async function loadEvent(read,eventId,allowActive=false){
   if(!UUID.test(String(eventId)))throw new EventError(400,'행사장 주소를 확인해 주세요.');
-  const [event]=await read('nxg_event_groups',{select:'id,name,status',id:'eq.'+eventId,status:'eq.test'});
-  if(!event||event.status!=='test')throw new EventError(404,'테스트 행사장이 없습니다.');
+  const [event]=await read('nxg_event_groups',{select:'id,name,status',id:'eq.'+eventId,status:allowActive?'in.(test,active)':'eq.test'});
+  if(!event||(event.status!=='test'&&!(allowActive&&event.status==='active')))throw new EventError(404,'테스트 행사장이 없습니다.');
   const members=await read('nxg_event_group_members',{select:'id,merchant_id,sort_order',event_id:'eq.'+eventId,order:'sort_order.asc,id.asc'});
   const ids=[...new Set(members.map(m=>String(m.merchant_id)).filter(x=>ID.test(x)))];
-  if(!ids.length)return createCatalog(event,members,[],[]);
+  if(!ids.length)return createCatalog(event,members,[],[],allowActive);
   // Only registered member IDs and minimum public fields, no PG keys or private merchant records.
   const filter='in.('+ids.join(',')+')';
   const merchants=await read('merchants',{select:'id,merchant_name,status',id:filter,status:'eq.운영',order:'id.asc'});
   const products=await read('products',{select:'id,merchant_id,product_name,price,status,image_url,sort_order',merchant_id:filter,status:'eq.판매중',order:'sort_order.asc.nullslast,id.asc'});
-  return createCatalog(event,members,merchants,products);
+  return createCatalog(event,members,merchants,products,allowActive);
 }
