@@ -1,4 +1,4 @@
-import {AdminEventError,requireMaster,validateSave,normalizeSearch,eventEnvironment,sameOrigin,eventLink,makeAdminStore} from '../server/nxg-event-admin-core.js';
+import {AdminEventError,requireMaster,validateSave,validateFinanceRange,normalizeSearch,eventEnvironment,sameOrigin,eventLink,makeAdminStore} from '../server/nxg-event-admin-core.js';
 import {renderAdminPage} from '../server/nxg-event-admin-page.js';
 const JSON_ERROR=(res,status,message)=>res.status(status).json({error:message});
 // Keep the established Korpay SDK URL. Allow its same-origin initialization
@@ -32,6 +32,7 @@ export function handlerFactory({store,secret,origin,allowedOrigins=[origin],qr,e
         res.setHeader('Content-Security-Policy',eventAdminCsp(callbackBase));
         return res.status(200).send(renderAdminPage(operationEnabled));
       }
+      if(req.query?.action==='finance')return res.status(200).json(await store.finance(validateFinanceRange(req.query.start,req.query.end)));
       if(req.query?.action==='search')return res.status(200).json({merchants:await store.search(normalizeSearch(req.query.q))});
       if(req.query?.action==='qr'){
         const event=await store.event(req.query.id);
