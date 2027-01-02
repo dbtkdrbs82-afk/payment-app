@@ -5,7 +5,11 @@ export function rpcClient(base,key,fetcher=fetch){
  const root=String(base).replace(/\/$/,'')+'/rest/v1/rpc/';
  return async (name,params)=>{
   const response=await fetcher(root+name,{method:'POST',headers:{apikey:key,Authorization:'Bearer '+key,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(params),cache:'no-store'});
-  if(!response.ok)throw new EventError(409,'상품·행사장 상태 또는 저장 정보를 다시 확인해 주세요.');
+  if(!response.ok){
+   // Only this explicit pre-authentication capacity refusal is exposed.
+   if(name==='nxg_event_checkout_operational'){const error=await response.json().catch(()=>null);if(error?.message==='행사장 PG 승인 한도 또는 전용 MID 확인 필요')throw new EventError(409,'현재 행사장 결제 가능 한도를 확인 중입니다. 관리자에게 문의해 주세요.');}
+   throw new EventError(409,'상품·행사장 상태 또는 저장 정보를 다시 확인해 주세요.');
+  }
   return response.json();
  };
 }
@@ -50,7 +54,7 @@ export function makePgStore(read,rpc){
   async remove(event,id){return rpc('nxg_event_pg_candidate_remove',{p_event_id:event,p_id:id})}
  };
 }
-export function makePgHandler({store,secret,allowedOrigins,enabled=true}){
+export function makePgHandler({store,secret,allowedOrigins,enabled=true,operationEnabled=false,operationEventId=null}){
  return async function handler(req,res){
   res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');
   if(!enabled)return res.status(404).json({error:'테스트 기능 비활성'});
@@ -63,7 +67,7 @@ export function makePgHandler({store,secret,allowedOrigins,enabled=true}){
    if(!sameOrigin(req.headers,allowedOrigins))throw new AdminEventError(403,'관리자 페이지에서 다시 시도해 주세요.');
    const body=typeof req.body==='string'?JSON.parse(req.body):req.body;
    if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(k=>!['action','id'].includes(k))||!uuid(body.id)||!['add','remove'].includes(body.action))throw new AdminEventError(400,'PG 후보 정보 확인 필요');
-   if(body.action==='add'&&!['draft','test'].includes(event.status))throw new AdminEventError(409,'종료된 행사장입니다.');
+   if(body.action==='add'&&!(['draft','test'].includes(event.status)||(event.status==='active'&&operationEnabled&&(!operationEventId||id===operationEventId))))throw new AdminEventError(409,'종료된 행사장입니다.');
    if(body.action==='add')await store.add(id,body.id);else await store.remove(id,body.id);
    return res.status(200).json({success:true,mode:'candidate-only'});
   }catch(e){return res.status(e instanceof EventError||e instanceof AdminEventError?e.status:e instanceof SyntaxError?400:503).json({error:e instanceof EventError||e instanceof AdminEventError?e.message:'PG 후보 조회 또는 변경 확인 필요'});}

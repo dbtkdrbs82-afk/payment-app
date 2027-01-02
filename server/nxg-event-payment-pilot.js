@@ -47,7 +47,7 @@ function input(req){
 }
 function err(e){return e instanceof AdminEventError||e instanceof EventError?e.message:'행사장 실승인 테스트 확인 필요';}
 function headers(res){res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');}
-export function makePilotAdmin({enabled,live,operationEnabled=false,maxAmount,testEventId=null,origin,returnUrl,allowedOrigins,secret,store,rpc}){
+export function makePilotAdmin({enabled,live,operationEnabled=false,operationEventId=null,maxAmount,testEventId=null,origin,returnUrl,allowedOrigins,secret,store,rpc}){
  return async function handler(req,res){
   headers(res);
   if(!enabled)return res.status(404).json({error:'테스트 기능 비활성'});
@@ -57,11 +57,11 @@ export function makePilotAdmin({enabled,live,operationEnabled=false,maxAmount,te
    const e=await store.event(event),eventLive=live&&(!testEventId||event===testEventId);if(!e)throw new AdminEventError(404,'행사장 확인 필요');
    if(req.method==='GET'){
     const out=await rpc('nxg_event_pilot_status',{p_event_id:event});
-    return res.status(200).json({live:Boolean(eventLive),maxAmount:eventLive?maxAmount:null,slot:out.slot,payments:out.payments,operational:Boolean(operationEnabled),eventStatus:e.status});
+    return res.status(200).json({live:Boolean(eventLive),maxAmount:eventLive?maxAmount:null,slot:out.slot,slots:out.slots||[out.slot].filter(Boolean),payments:out.payments,operational:Boolean(operationEnabled),eventStatus:e.status});
    }
    if(req.method!=='POST')return res.status(405).json({error:'POST 요청만 가능합니다.'});
    if(!sameOrigin(req.headers,allowedOrigins))throw new AdminEventError(403,'관리자 페이지에서 다시 시도해 주세요.');
-   if(!((eventLive&&e.status==='test')||(operationEnabled&&['draft','test'].includes(e.status))))throw new AdminEventError(409,'행사장 PG 등록 가능 상태 확인 필요');
+   if(!((eventLive&&e.status==='test')||(operationEnabled&&(['draft','test'].includes(e.status)||(e.status==='active'&&(!operationEventId||event===operationEventId))))))throw new AdminEventError(409,'행사장 PG 등록 가능 상태 확인 필요');
    const body=input(req);
    if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(k=>!['action','id','confirm'].includes(k))||!validUuid(body.id)||body.confirm!==true)throw new AdminEventError(400,'테스트 요청 확인 필요');
    if(body.action==='bind'){

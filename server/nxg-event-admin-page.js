@@ -51,9 +51,12 @@ async function loadPilot(data,version,group){
  const state=await pilotApi(group);
  if(version!==pgVersion||group!==editing)return;
  box.replaceChildren(node('p',state.eventStatus==='active'&&state.operational?'운영 중 · 고객 QR에서 결제 진행':state.operational?'행사장 전용 MID 확정 후 운영 상태로 변경 가능':state.live?'실제 카드 승인 테스트 사용 가능 (본사 전용)':'실승인 비활성 · 전용 MID 및 콜백 설정 확인 후 사용','notice'));
- if(state.slot){box.append(node('p','메인 PG MID '+state.slot.maskedMid+' · '+state.slot.cycle,'name'))}
- else{
-  box.append(node('p','행사장 전용 PG MID 미배정','muted'));
+ const assigned=Array.isArray(state.slots)?state.slots:[state.slot].filter(Boolean);
+ if(assigned.length){
+  box.append(node('p','행사장 전용 PG MID '+assigned.length+'개','name'));
+  assigned.forEach((m,i)=>{const row=node('div',undefined,'row'),d=node('div');d.append(node('b',(i+1)+'번 MID '+m.maskedMid+' · '+m.cycle));d.append(node('small','월 한도 '+Number(m.monthlyLimit).toLocaleString('ko-KR')+'원'+(m.remainingAmount!==undefined?' · 승인 '+Number(m.usedAmount).toLocaleString('ko-KR')+'원 · 예약 '+Number(m.reservedAmount).toLocaleString('ko-KR')+'원 · 잔여 '+Number(m.remainingAmount).toLocaleString('ko-KR')+'원':''),'muted'));row.append(d,node('b',m.available===false?'확인 필요':m.remainingAmount===0?'한도 소진':'사용 가능'));box.append(row)});
+ }else box.append(node('p','행사장 전용 PG MID 미배정','muted'));
+ if(state.eventStatus!=='closed'&&(state.operational||!assigned.length)){
   for(const slot of data.slots.filter(s=>s.available)){const r=node('div',undefined,'row');r.append(node('b',slot.maskedMid+' · '+slot.cycle));const b=button('전용 MID 확정',()=>bindPilot(group,slot));b.disabled=!state.live&&!state.operational;r.append(b);box.append(r)}
  }
  const names={expired:'인증 만료 · 미승인',prepared:'인증 대기',confirming:'승인 확인 중',approved:'카드 승인 완료',review:'거래내역 확인 필요'};
@@ -66,7 +69,7 @@ async function loadPilot(data,version,group){
 }
 async function bindPilot(group,slot){
  if(pilotBusy||group!==editing)return;
- if(!window.confirm(slot.maskedMid+'을 행사장 전용으로 확정할까요? 기존 PG 보관함에서 이동되며 다른 가맹점에는 배정하지 않습니다.'))return;
+ if(!window.confirm(slot.maskedMid+'을 행사장 전용으로 확정할까요? 해당 MID의 별도 승인 한도 및 행사장 사용 승인이 확인된 경우만 등록하세요. 기존 PG 보관함에서 이동됩니다.'))return;
  pilotBusy=true;try{await pilotApi(group,'bind',slot.id);if(group===editing)await loadPg()}catch(e){el('pilotArea').append(node('p',e.message,'notice'))}finally{pilotBusy=false}
 }
 function loadPgSdk(){
@@ -114,6 +117,6 @@ export function renderAdminPage(operationEnabled){
   .replace('본사 관리자 전용 · 테스트 주문 및 실승인 검증 · 실제 가맹점 정산 미연동.','행사 등록 · 참여 가맹점 지정 · 전용 PG MID · 주문 및 승인내역 관리')
   .replaceAll('행사장 주문 QR (본사 검증용)','행사장 주문 QR')
   .replace('행사 QR은 동일하게 유지되며 참여 매장 변경은 즉시 테스트 주문창에 반영됩니다.','행사 QR은 동일하게 유지되며 참여 매장 변경은 고객 주문창에 반영됩니다.')
-  .replace('PG 보관함에서 후보만 연결합니다. 실제 MID 배정·예약·결제는 하지 않으며 사용 가능한 MID만 보관함에서 선택하세요. MID와 인증키는 고객에게 노출하지 않습니다.','보관함의 미사용 PG MID를 선택한 후 행사장 전용으로 확정하세요.')
+  .replace('PG 보관함에서 후보만 연결합니다. 실제 MID 배정·예약·결제는 하지 않으며 사용 가능한 MID만 보관함에서 선택하세요. MID와 인증키는 고객에게 노출하지 않습니다.','보관함에서 행사장 사용이 승인된 MID를 선택한 후 전용으로 확정하세요. 신규 주문은 각 MID의 잔여 한도에 맞춰 배정됩니다.')
   .replace('테스트 주문내역','행사 주문내역').replace('행사장 실승인 테스트','PG 승인내역');
 }
