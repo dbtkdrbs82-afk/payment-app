@@ -267,6 +267,7 @@ if (process.env.PAYOUT_CRON_ENABLED !== 'true') {
           settlement_status
         `)
         .eq('payout_status', '출금대기')
+        .is('nxg_event_allocation_id', null)
         .gte('created_at', '2026-08-02T15:00:00.000Z')
         .or('payout_hold.is.null,payout_hold.eq.false'),
 
