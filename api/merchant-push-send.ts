@@ -119,7 +119,7 @@ export default async function handler(
 
     const orderResult = await db
       .from('orders')
-      .select('id,merchant_id,payment_status,payment_key,pg_order_id,created_at,total_amount')
+      .select('id,merchant_id,payment_status,payment_key,pg_order_id,created_at,total_amount,payment_id,nxg_event_allocation_id')
       .eq('id', orderId)
       .maybeSingle()
 
@@ -145,17 +145,13 @@ export default async function handler(
       })
     }
 
-    const merchant = await db
-      .from('merchants')
-      .select('id')
-      .eq('id', order.merchant_id)
-      .eq('status', '운영')
-      .in('merchant_type', [
-        '일반매장',
-        '수기결제',
-        '테이블오더'
-      ])
-      .maybeSingle()
+    let merchantQuery = db.from('merchants').select('id').eq('id', order.merchant_id).eq('status', '운영')
+    // Event merchants can have different merchant types; only the exact linked
+    // allocation payment qualifies for the existing merchant notification.
+    if (!order.nxg_event_allocation_id) {
+      merchantQuery = merchantQuery.in('merchant_type', ['일반매장','수기결제','테이블오더'])
+    }
+    const merchant = await merchantQuery.maybeSingle()
 
     if (merchant.error) {
       throw new Error('Merchant lookup failed')
@@ -169,8 +165,16 @@ export default async function handler(
     }
 
     let paid = false
+    if (order.nxg_event_allocation_id) {
+      const linked = await db.from('payments').select('id')
+        .eq('id', Number(order.payment_id)).eq('merchant_id', order.merchant_id)
+        .eq('nxg_event_allocation_id', order.nxg_event_allocation_id).eq('order_id', String(order.pg_order_id))
+        .eq('amount', Number(order.total_amount)).eq('status','paid').limit(2)
+      if(linked.error) throw new Error('Event allocation payment lookup failed')
+      paid = linked.data?.length === 1
+    }
 
-    for (const [column, value] of [
+    if (!order.nxg_event_allocation_id) for (const [column, value] of [
       ['payment_key', order.payment_key],
       ['order_id', order.pg_order_id]
     ]) {

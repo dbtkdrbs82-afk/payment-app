@@ -3723,6 +3723,8 @@ const endIso =
                 amount,
                 settlement_amount,
                 approval_number,
+                nxg_event_allocation_id,
+                nxg_event_shared_approval_number,
                 card_number,
                 card_company,
                 installment_months,
@@ -4696,6 +4698,7 @@ if (filteredOrders.length === 0) {
             const paymentForOrder =
             payments.find(
               (payment: any) => {
+                if (order.nxg_event_allocation_id) return Number(payment.id) === Number(order.payment_id) && payment.nxg_event_allocation_id === order.nxg_event_allocation_id
           
                 const paymentOrderId =
                   String(
@@ -4807,9 +4810,8 @@ ${
   class="merchant-mobile-cancel-open"
   data-order-id="${order.id}"
 >
-  승인번호 ${
-    paymentForOrder?.approval_number ||
-    '-'
+  ${order.nxg_event_allocation_id ? '공동 승인번호' : '승인번호'} ${
+    paymentForOrder?.nxg_event_shared_approval_number || paymentForOrder?.approval_number || '-'
   }
 
   <span
@@ -5018,6 +5020,7 @@ cancelOpenButton
                 <button
                   id="merchant-mobile-direct-cancel"
                   type="button"
+                  ${order.nxg_event_allocation_id ? 'hidden style="display:none" disabled' : ''}
                 >
                   직접 취소
                 </button>
@@ -5686,6 +5689,10 @@ cancelOpenButton
 receiptButton?.addEventListener(
   'click',
   () => {
+    if (order.nxg_event_allocation_id) {
+      alert('행사장 통합결제는 본사에서 실제 원거래 영수증을 확인해 주세요.')
+      return
+    }
 
     const paymentDate =
       paymentForOrder?.approved_at ||
