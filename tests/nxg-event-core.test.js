@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {createHmac} from 'node:crypto';
 import {createCatalog,quoteCart,loadEvent,makeRestReader} from '../server/nxg-event-core.js';
 import {makeHandler} from '../api/nxg-event-test.js';
 const event={id:'3d77b815-6539-4d28-993e-b97af1c5c401',name:'테스트 행사장',status:'test'};
@@ -22,7 +23,26 @@ test('테스트 페이지 제공, 결제 실행 코드 없음',async()=>{const r
 test('서버 조회는 그룹의 merchant ID만, 민감 필드 제외',async()=>{const calls=[];await loadEvent(async (table,params)=>{calls.push([table,params]);return reader(table)},event.id);const merchantCall=calls.find(([t])=>t==='merchants')[1];assert.match(merchantCall.id,/in\.\(40,42,43\)/);assert.equal(merchantCall.select,'id,merchant_name,status');assert(!JSON.stringify(calls).includes('mkey'));});
 test('REST 페이지네이션: 1000건 첫 페이지 이후 계속 조회',async()=>{let calls=0;const r=makeRestReader('https://mock.invalid','dummy',async()=>{calls++;return {ok:true,json:async()=>calls===1?Array(1000).fill({id:1}):[{id:2}]}});assert.equal((await r('products',{select:'id'})).length,1001);assert.equal(calls,2);});
 
-test('운영 QR 상품 조회는 로그인 없는 고객에게 공개되지 않는다',async()=>{
- let reads=0;const h=makeHandler({read:async()=>{reads++;return []},production:true,secret:'test',store:{},allowedOrigins:['https://app.nxgsoft.co.kr']});
- for(const method of ['GET','POST']){const r=mockResponse();await h({method,headers:{},query:{event:event.id}},r);assert.equal(r.statusCode,401)}assert.equal(reads,0);
+test('운영 QR 고객은 로그인 없이 행사 메뉴와 견적 조회만 가능',async()=>{
+ const origin='https://app.nxgsoft.co.kr';
+ const h=makeHandler({read:reader,production:true,secret:'test',store:{},allowedOrigins:[origin]});
+ const page=mockResponse();await h({method:'GET',headers:{},query:{event:event.id,view:'page'}},page);
+ assert.equal(page.statusCode,200);assert.match(page.body,/id="createOrder" hidden disabled/);
+ const catalog=mockResponse();await h({method:'GET',headers:{},query:{event:event.id}},catalog);
+ assert.equal(catalog.statusCode,200);assert.equal(catalog.body.categories.length,3);
+ assert(!JSON.stringify(catalog.body).includes('merchantId'));
+ const quote=mockResponse();await h({method:'POST',headers:{origin},query:{event:event.id},body:{items:input()}},quote);
+ assert.equal(quote.statusCode,200);assert.equal(quote.body.total,3300);
+ for(const headers of [{},{origin:'https://evil.invalid'}]){const r=mockResponse();await h({method:'POST',headers,query:{event:event.id},body:{items:input()}},r);assert.equal(r.statusCode,403)}
+ const missing=mockResponse();await h({method:'GET',headers:{},query:{event:'not-a-uuid'}},missing);assert.equal(missing.statusCode,400);
+});
+
+test('본사 관리자 QR 화면은 기존 테스트 주문 저장 기능 유지',async()=>{
+ const secret='test';
+ const body=Buffer.from(JSON.stringify({id:1,login_id:'master',exp:Date.now()+60000})).toString('base64url');
+ const cookie='nxg_admin_session='+body+'.'+createHmac('sha256',secret).update(body).digest('base64url');
+ const store={actor:async()=>({id:1,login_id:'master',role:'MASTER',status:'사용중'})};
+ const h=makeHandler({read:reader,production:true,secret,store});
+ const r=mockResponse();await h({method:'GET',headers:{cookie},query:{event:event.id,view:'page'}},r);
+ assert.equal(r.statusCode,200);assert.match(r.body,/id="createOrder" disabled/);assert(!r.body.includes('id="createOrder" hidden'));
 });

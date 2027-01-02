@@ -1,6 +1,6 @@
 import { EventError,loadEvent,makeRestReader,quoteCart } from '../server/nxg-event-core.js';
 import { requireMaster,makeAdminStore,eventEnvironment,sameOrigin,AdminEventError } from '../server/nxg-event-admin-core.js';
-import { EVENT_PAGE } from '../server/nxg-event-page.js';
+import { renderEventPage } from '../server/nxg-event-page.js';
 export function makeHandler({read,enabled=true,production=false,secret,store,allowedOrigins}){
   return async function handler(req,res){
     res.setHeader('Cache-Control','no-store');
@@ -8,7 +8,7 @@ export function makeHandler({read,enabled=true,production=false,secret,store,all
     if(!enabled)return res.status(404).json({error:'테스트 기능 비활성'});
     if(!['GET','POST'].includes(req.method)){res.setHeader('Allow','GET, POST');return res.status(405).json({error:'허용되지 않은 요청'});}
     try{
-      if(production){await requireMaster(req.headers,secret,store);if(req.method==='POST'&&!sameOrigin(req.headers,allowedOrigins))throw new AdminEventError(403,'관리자 페이지에서 다시 시도해 주세요.');}
+      if(production&&req.method==='POST'&&!sameOrigin(req.headers,allowedOrigins))throw new AdminEventError(403,'행사장 페이지에서 다시 시도해 주세요.');
       const eventId=req.query?.event;
       if(typeof eventId!=='string')throw new EventError(400,'행사장 주소를 확인해 주세요.');
       const event=await loadEvent(read,eventId);
@@ -16,7 +16,11 @@ export function makeHandler({read,enabled=true,production=false,secret,store,all
         if(req.query.view==='page'){
           res.setHeader('Content-Type','text/html; charset=utf-8');
           res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src https: data:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
-          return res.status(200).send(EVENT_PAGE);
+          // Public QR visitors can browse and quote; only the existing master
+          // session may expose the separate test-order action.
+          let canSaveTestOrder=!production;
+          if(production){try{await requireMaster(req.headers,secret,store);canSaveTestOrder=true}catch(e){if(!(e instanceof AdminEventError))throw e;}}
+          return res.status(200).send(renderEventPage(canSaveTestOrder));
         }
         return res.status(200).json(event.catalog);
       }
