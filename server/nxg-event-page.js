@@ -19,3 +19,10 @@ el('quote').onclick=async()=>{if(busy||!cart.size)return;busy=true;quoteReady=fa
 el('createOrder').onclick=async()=>{if(busy||!quoteReady||orderSaved)return;busy=true;renderCart();try{if(!requestId)requestId=crypto.randomUUID();const response=await fetch('/api/nxg-event-order?event='+encodeURIComponent(params.get('event')||''),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({requestId,items:[...cart].map(([productId,quantity])=>({productId,quantity}))})});const data=await response.json();if(!response.ok)throw Error(data.error||'테스트 주문 저장 실패');el('orderResult').replaceChildren(node('p','테스트 주문 저장 완료 · '+money(data.total),'name'),node('p','주문 참조: '+data.orderId.slice(0,8)+' · 결제 전 테스트','muted'));orderSaved=true;}catch(e){el('orderResult').replaceChildren(node('p',e.message,'note'))}finally{busy=false;renderCart()}};
 (async()=>{try{const response=await fetch(endpoint),data=await response.json();if(!response.ok)throw Error(data.error||'조회 실패');el('title').textContent=data.event.name;categories=data.categories;for(const c of categories)for(const p of c.products)products.set(p.id,{...p,store:c.name});el('notice').textContent=categories.length?'참여 매장 '+categories.length+'곳':'참여 매장이 없습니다.';render()}catch(e){el('notice').textContent=e.message;}})();
 </script></html>`;
+
+// The anonymous QR page is a catalogue/quote preview, not a charge or an order writer.
+export function renderEventPage(canSaveTestOrder){
+ return canSaveTestOrder?EVENT_PAGE:EVENT_PAGE
+  .replace('<button class="primary" id="createOrder" disabled>','<button class="primary" id="createOrder" hidden disabled>')
+  .replace('실제 상품 및 서버 금액 검증, 테스트 주문 원장 저장까지 수행합니다. 카드 승인·기존 주문·정산에는 반영되지 않습니다.','메뉴와 주문금액을 확인할 수 있습니다. 현재 테스트 중이며 실제 주문 및 결제는 진행되지 않습니다.');
+}

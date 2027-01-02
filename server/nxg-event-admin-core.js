@@ -49,7 +49,7 @@ export function previewOrigin(env){
   return 'https://'+host;
 }
 // Production access is limited to the verified NXG administrator domains.
-// The customer catalogue/order routes additionally require a verified MASTER session in production.
+// Admin and test-order writes require a verified MASTER session; catalogue and quotes are public via the event QR.
 export const PRODUCTION_EVENT_ORIGIN='https://app.nxgsoft.co.kr';
 export function eventEnvironment(env){
   if(env.VERCEL_ENV==='production'&&env.VERCEL_GIT_COMMIT_REF==='main')return {enabled:true,production:true,origin:PRODUCTION_EVENT_ORIGIN,allowedOrigins:[PRODUCTION_EVENT_ORIGIN,'https://payment-app-ybtf.vercel.app']};
