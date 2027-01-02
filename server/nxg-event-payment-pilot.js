@@ -1,4 +1,5 @@
 import {createHash,randomBytes,randomUUID} from 'node:crypto';
+import {eventReceiptPath} from './nxg-event-pickup.js';
 import {AdminEventError,requireMaster,sameOrigin} from './nxg-event-admin-core.js';
 import {EventError,UUID,loadEvent,quoteCart} from './nxg-event-core.js';
 import {runtime,makePgStore} from './nxg-event-order-core.js';
@@ -82,13 +83,13 @@ export function approvedFields(result,expected){
  if(!tid||tid.length>200||!approval||approval.length>100||!approvedAt)return null;
  return {tid,approval,approvedAt};
 }
-function reply(res,status,headline,detail,operational=false){
+function reply(res,status,headline,detail,operational=false,receipt=null){
  headers(res);
  res.setHeader('Content-Type','text/html; charset=utf-8');
  // All displayed strings are fixed server messages; no raw PG response/card data is shown.
- return res.status(status).send('<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><body style="font:16px system-ui;padding:24px"><h2>'+headline+'</h2><p>'+detail+'</p><p>'+(operational?'NXG PICK 행사장':'기존 가맹점 결제·정산에는 반영되지 않는 본사 테스트입니다.')+'</p></body></html>');
+ return res.status(status).send('<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><body style="font:16px system-ui;padding:24px"><h2>'+headline+'</h2><p>'+detail+'</p><p>'+(operational?'NXG PICK 행사장':'기존 가맹점 결제·정산에는 반영되지 않는 본사 테스트입니다.')+'</p>'+(receipt?'<a href="'+receipt+'">주문번호 · 고객 호출 알림 확인</a><script>location.replace('+JSON.stringify(receipt)+')</script>':'')+'</body></html>');
 }
-export function makePilotReturn({enabled,live,rpc,fetcher=fetch,operational=false}){
+export function makePilotReturn({enabled,live,rpc,fetcher=fetch,operational=false,pickupSecret=process.env.NXG_PUSH_WEBHOOK_SECRET}){
  return async function handler(req,res){
   if(!enabled||!live)return reply(res,404,'실승인 테스트 비활성','관리자에게 확인해 주세요.');
   if(req.method!=='POST')return reply(res,405,'요청 확인 필요','POST 요청만 허용됩니다.');
@@ -97,7 +98,7 @@ export function makePilotReturn({enabled,live,rpc,fetcher=fetch,operational=fals
    const b=input(req),mid=text(b?.merchantId),orderNo=text(b?.orderNumber),token=text(b?.reserved),key=text(b?.paymentKey),amount=Number(b?.amount);
    if(text(b?.resultCode)!=='0000'||!mid||mid.length>150||!/^NXGEVT[0-9a-f]{32}$/.test(orderNo)||!(/^[0-9a-f]{32}$/.test(token))||!key||key.length>500||!validAmount(amount))return reply(res,400,'카드 인증 확인 필요','승인하지 않았습니다. 결제내역을 먼저 확인해 주세요.');
    const locked=await rpc('nxg_event_pilot_lock',{p_pg_order_no:orderNo,p_mid:mid,p_amount:amount,p_token_hash:hash(token)});
-   if(locked.status==='approved')return reply(res,200,operational?'결제 완료':'테스트 승인 확인 완료','이미 승인된 주문입니다. 다시 결제하지 마세요.',operational);
+   if(locked.status==='approved')return reply(res,200,operational?'결제 완료':'테스트 승인 확인 완료','이미 승인된 주문입니다. 다시 결제하지 마세요.',operational,operational?eventReceiptPath(orderNo,pickupSecret):null);
    if(locked.status!=='confirming'||!validUuid(locked.id))return reply(res,409,'결제 상태 확인 필요','중복 승인하지 않습니다. 본사에서 거래내역을 확인해 주세요.');
    lockId=locked.id;
    // Known existing Korpay SDK confirmation endpoint. Never change MID/amount or retry
@@ -111,7 +112,7 @@ export function makePilotReturn({enabled,live,rpc,fetcher=fetch,operational=fals
    }
    const saved=await rpc('nxg_event_pilot_finish',{p_id:lockId,p_status:'approved',p_tid:approved.tid,p_approval:approved.approval,p_approved_at:approved.approvedAt});
    if(saved!==true)throw Error('Save not confirmed');
-   return reply(res,200,operational?'카드 결제 완료':'테스트 카드 승인 완료',operational?'행사장 주문을 접수했습니다.':'실제 승인 결과를 검증해 행사장 테스트 원장에 저장했습니다. 본사에서 결제내역을 확인한 후 취소해 주세요.',operational);
+   return reply(res,200,operational?'카드 결제 완료':'테스트 카드 승인 완료',operational?'행사장 주문을 접수했습니다.':'실제 승인 결과를 검증해 행사장 테스트 원장에 저장했습니다. 본사에서 결제내역을 확인한 후 취소해 주세요.',operational,operational?eventReceiptPath(orderNo,pickupSecret):null);
   }catch{
    if(lockId){try{await rpc('nxg_event_pilot_finish',{p_id:lockId,p_status:'review',p_tid:null,p_approval:null,p_approved_at:null});}catch{}}
    return reply(res,502,'결제 상태 확인 필요','승인 여부가 불확실합니다. 코페이 거래내역을 확인하고 재결제하지 마세요.');
@@ -121,7 +122,7 @@ export function makePilotReturn({enabled,live,rpc,fetcher=fetch,operational=fals
 
 // Public operating-event checkout. No manager session is required for a customer.
 // The active event, server-side product prices, assigned MID, amount and lock are authoritative.
-export function makeOperationalCheckout({enabled,operationEnabled,operationEventId=null,allowedOrigins=[],read,rpc}){
+export function makeOperationalCheckout({enabled,operationEnabled,operationEventId=null,allowedOrigins=[],read,rpc,pickupSecret=process.env.NXG_PUSH_WEBHOOK_SECRET}){
  return async(req,res)=>{
   headers(res);
   if(!enabled||!operationEnabled)return res.status(404).json({error:'행사장 결제가 아직 준비되지 않았습니다.'});
@@ -135,7 +136,8 @@ export function makeOperationalCheckout({enabled,operationEnabled,operationEvent
     if(Object.keys(body).some(k=>!['requestId','orderId'].includes(k))||(body.orderId!==undefined&&!validUuid(body.orderId)))throw new EventError(400,'주문 정보 확인 필요');
     const row=await rpc('nxg_event_customer_status',{p_event_id:eventId,p_request_id:body.requestId,p_order_id:body.orderId||null});
     if(!row)throw new EventError(404,'주문 확인 필요');
-    return res.status(200).json({orderId:row.orderId,status:row.status,total:Number(row.total)});
+    const receipt=row.status==='paid'?eventReceiptPath(row.orderId,pickupSecret):null;
+    return res.status(200).json({orderId:row.orderId,status:row.status,total:Number(row.total),...(receipt?{pickupUrl:receipt}:{})});
    }
    if(action!=='checkout' || Object.keys(body).some(k=>!['requestId','items','expectedTotal'].includes(k)))throw new EventError(400,'주문 내용 확인 필요');
    const index=await loadEvent(read,eventId,true);
