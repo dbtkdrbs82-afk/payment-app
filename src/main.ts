@@ -1,3 +1,4 @@
+import { mountNxgEventFinance } from './nxg-event-finance'
 import { openNxgMallOrders } from './nxg-mall-orders'
 /* NXG_TERMINAL_MID_2 */
 import { mountNxgReceiptShare } from './nxg-receipt-share'
@@ -17359,6 +17360,7 @@ document.querySelector('#payout-target-filter')
 const payoutInitialRenderStart = performance.now()
 
 renderPayoutTable()
+mountNxgEventFinance(searchBox,'payout')
 
 console.log(
   '[출금관리] 최초 화면 렌더링:',
@@ -21565,6 +21567,10 @@ const paymentQueryStartDate =
 
 const paymentQueryEndDate =
   savedPaymentFilters?.endDate || ''
+
+if (savedPaymentFilters?.pg !== 'toss' && savedPaymentFilters?.dateType !== 'canceled_at') {
+  mountNxgEventFinance(searchBox,'payment',{start:paymentQueryStartDate,end:paymentQueryEndDate})
+}
 
 const paymentQueryStart =
   paymentQueryStartDate
