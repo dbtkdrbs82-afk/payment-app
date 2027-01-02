@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js'
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 import * as pushModule from 'web-push'
+import {isEventAllocationRef,validEventReceipt,eventClaimHash,loadEventPickup,verifiedEventCall,eventOrderPaid,eventOrderReady} from '../server/nxg-event-pickup.js'
 
 const webPush = pushModule.default ?? pushModule
 // Validate merchant identity for every pickup request.
@@ -10,6 +11,7 @@ const NATIVE = ['https://localhost', 'http://localhost', 'capacitor://localhost'
 const hash = x => createHash('sha256').update(x).digest('hex')
 const same = (a,b) => { const x=Buffer.from(String(a)); const y=Buffer.from(String(b)); return x.length===y.length && timingSafeEqual(x,y) }
 const validOrder = x => /^(?:KORPAY|TOSS)[0-9]+[A-Z0-9]{13}$/.test(x) && x.length <= 64
+const validPickupRef=x=>validOrder(x)||isEventAllocationRef(x)
 const validToken = x => /^[a-f0-9]{64}$/.test(x)
 const short = (x,n) => String(x??'').replace(/[\u0000-\u001f\u007f]/g,' ').trim().slice(0,n)
 function cleanSubscription(raw) {
@@ -51,17 +53,20 @@ async function activeClaim(db, pgOrderId, merchantId = null) {
   return r.data
 }
 async function paidOrder(db, merchantId, pgOrderId, id) {
-  let q=db.from('orders').select('id,merchant_id,pg_order_id,order_no,call_number,items,total_amount,payment_status,order_status,last_called_at,created_at').eq('merchant_id',merchantId)
+  let q=db.from('orders').select('id,merchant_id,pg_order_id,order_no,call_number,items,total_amount,payment_status,order_status,last_called_at,created_at,payment_id,nxg_event_allocation_id').eq('merchant_id',merchantId)
   q=id ? q.eq('id',id) : q.eq('pg_order_id',pgOrderId)
   const r=await q.maybeSingle()
   if(r.error) throw new Error('Order lookup failed')
   const o=r.data
-  if(!o || o.payment_status!=='결제완료' || !validOrder(String(o.pg_order_id||'')) || o.order_status==='취소완료') return null
+  if(!o || o.payment_status!=='결제완료' || !validPickupRef(String(o.pg_order_id||'')) || o.order_status==='취소완료') return null
   const age=Date.now()-Date.parse(o.created_at)
   if(!Number.isFinite(age)||age< -60000||age>86400000) return null
-  const p=await db.from('payments').select('id,amount').eq('merchant_id',merchantId).eq('order_id',o.pg_order_id).eq('status','paid').limit(2)
+  const event=isEventAllocationRef(o.pg_order_id)
+  const p=await db.from('payments').select(event?'id,amount,merchant_id,order_id,status,nxg_event_allocation_id,nxg_event_approval_id':'id,amount').eq('merchant_id',merchantId).eq('order_id',o.pg_order_id).eq('status','paid').limit(2)
   if(p.error) throw new Error('Payment lookup failed')
-  return p.data?.length===1 && Number(p.data[0].amount)===Number(o.total_amount) ? o : null
+  if(p.data?.length!==1||Number(p.data[0].amount)!==Number(o.total_amount))return null
+  if(event&&!(await verifiedEventCall(db,o,p.data[0])))return null
+  return o
 }
 function viewSignature(pgOrderId) {
   const secret=process.env.NXG_PUSH_WEBHOOK_SECRET||''
@@ -129,7 +134,7 @@ export default async function handler(req,res) {
       return res.status(200).json({success:true})
     }
     if(action==='view') {
-      if(!validOrder(pg)||!validToken(token)||!same(token,viewSignature(pg))) return fail(403)
+      if(!validPickupRef(pg)||!validToken(token)||!same(token,viewSignature(pg))) return fail(403)
       const c=await activeClaim(db,pg)
       if(!c?.ready_at) return fail(404)
       return res.status(200).json({success:true,merchantName:c.merchant_name,orderNo:c.order_no,items:c.item_summary})
@@ -151,6 +156,43 @@ export default async function handler(req,res) {
       const latest=await activeClaim(db,pg,merchantId)
       if(latest?.ready_at) await deliver(db,latest)
       return res.status(200).json({success:true})
+    }
+    if(action==='event-view'||action==='event-key'||action==='event-register') {
+      if(native||!validEventReceipt(b.ref,b.proof))return fail(403)
+      const scoped=await loadEventPickup(db,b.ref)
+      if(!scoped)return fail(404)
+      const entries=scoped.entries
+      const eligible=entries.filter(e=>eventOrderPaid(e.allocation,e.order,e.payment))
+      const summary=o=>Array.isArray(o.items)?o.items.map(x=>short(x?.name||x?.product_name||'상품',40)+(Number(x?.quantity)>0?' × '+Number(x.quantity):'')).join(', '):'주문 상품'
+      if(action==='event-view')return res.status(200).json({success:true,total:Number(scoped.parent.amount),orders:entries.map(({allocation:a,order:o,payment:p})=>({merchantName:short(a.merchant_name,60),orderNo:short(o.call_number||o.order_no||'-',20),items:short(summary(o),120),amount:Number(o.total_amount),status:eventOrderPaid(a,o,p)?eventOrderReady(o)?'ready':'waiting':'unavailable'}))})
+      if(!eligible.length)return fail(409)
+      if(action==='event-key')return res.status(200).json({success:true,publicKey:getKeys().publicKey})
+      const sub=cleanSubscription(b.subscription)
+      if(!sub)return fail(400)
+      getKeys()
+      let registered=0
+      const expires=new Date(Date.parse(scoped.parent.approved_at)+86400000).toISOString()
+      const endpointHash=hash(sub.endpoint)
+      // Register against the exact per-store order, not the parent PG transaction.
+      // Only this signed, actually paid event receipt may create these claims.
+      for(const {allocation:a,order:o} of eligible){
+        const claimHash=eventClaimHash(o.pg_order_id)
+        const created=await db.from(claims).insert({pg_order_id:o.pg_order_id,merchant_id:o.merchant_id,token_hash:claimHash,order_id:o.id,expires_at:expires})
+        if(created.error&&created.error.code!=='23505')return fail(500)
+        const c=await activeClaim(db,o.pg_order_id,o.merchant_id)
+        if(!c||!same(c.token_hash,claimHash)||Number(c.order_id)!==Number(o.id))return fail(409)
+        const added=await db.from(subs).insert({order_id:o.id,endpoint_hash:endpointHash,subscription:sub,expires_at:c.expires_at})
+        if(added.error&&added.error.code!=='23505')return fail(500)
+        // Cover a call already made, or racing registration. Do not fake readiness.
+        const latestOrder=await paidOrder(db,Number(o.merchant_id),'',o.id)
+        if(latestOrder&&eventOrderReady(latestOrder)){
+          const ready=await db.from(claims).update({ready_at:latestOrder.last_called_at,merchant_name:short(a.merchant_name,60),order_no:short(latestOrder.call_number||latestOrder.order_no||'-',20),item_summary:short(summary(latestOrder),120)}).eq('pg_order_id',o.pg_order_id).eq('merchant_id',o.merchant_id).eq('order_id',o.id).is('ready_at',null)
+          if(ready.error)return fail(500)
+          await deliver(db,await activeClaim(db,o.pg_order_id,o.merchant_id))
+        }
+        registered++
+      }
+      return res.status(200).json({success:true,registered})
     }
     if(action==='call') {
       const s=session(req)

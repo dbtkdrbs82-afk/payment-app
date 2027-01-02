@@ -30,7 +30,7 @@ async function checkoutStatus(){
  try{
  const r=await fetch(checkoutEndpoint+'&action=checkout-status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(checkoutRef)});
  const data=await r.json();if(!r.ok)throw Error('결제 상태 확인 중입니다. 재결제하지 마세요.');
- if(data.status==='paid'){checkoutDiagnostic='';checkoutMessage('결제 완료 · '+money(data.total)+' · 가맹점별 주문 접수 완료');checkoutFrozen=true;el('newCart').hidden=false;}
+ if(data.status==='paid'){checkoutDiagnostic='';checkoutMessage('결제 완료 · '+money(data.total)+' · 가맹점별 주문 접수 완료');checkoutFrozen=true;el('newCart').hidden=false;if(typeof data.pickupUrl==='string'&&data.pickupUrl.startsWith('/customer-pickup/event.html#')){const a=node('a','주문번호 · 고객 호출 알림 확인');a.href=data.pickupUrl;el('checkoutResult').append(node('br'),a);}}
  else if(data.status==='expired'){checkoutDiagnostic='';checkoutMessage('인증 시간 만료 · 승인되지 않은 주문입니다. 새 주문을 시작해 주세요.');el('newCart').hidden=false;}
  else if(data.status==='review')checkoutMessage('승인 여부 확인 필요 · 행사장 관리자에게 문의해 주세요.');
  else checkoutMessage('결제 승인 확인 중입니다. 다시 결제하지 마세요.');
