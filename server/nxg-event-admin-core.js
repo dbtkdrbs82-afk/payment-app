@@ -37,6 +37,13 @@ export function validateSave(body,operationEnabled=false){
   if(merchantIds.some(x=>!ID.test(x))||new Set(merchantIds).size!==merchantIds.length)throw new AdminEventError(400,'가맹점 목록을 확인해 주세요.');
   return {id,name,status,merchantIds};
 }
+export function validateFinanceRange(start,end){
+  const date=/^\d{4}-\d{2}-\d{2}$/;
+  const parse=x=>{if(typeof x!=='string'||!date.test(x))return NaN;const t=Date.parse(x+'T00:00:00Z');return Number.isFinite(t)&&new Date(t).toISOString().slice(0,10)===x?t:NaN;};
+  const a=parse(start),b=parse(end);
+  if(!Number.isFinite(a)||!Number.isFinite(b)||b<a||b-a>366*86400000)throw new AdminEventError(400,'조회 기간을 확인해 주세요.');
+  return {start,end};
+}
 export function normalizeSearch(input){
   if(typeof input!=='string')throw new AdminEventError(400,'검색어를 확인해 주세요.');
   const q=input.trim();
@@ -98,6 +105,7 @@ export function makeAdminStore(base,key,fetcher=fetch){
       const filter=ID.test(normalized)?{id:'eq.'+normalized}:{merchant_name:'ilike.*'+normalized.replace(/[\\%_*]/g,x=>'\\'+x)+'*'};
       return (await request('merchants',{...filter,select:'id,merchant_name,status',status:'eq.운영',order:'merchant_name.asc,id.asc',limit:'30'})).map(m=>({id:String(m.id),name:m.merchant_name,status:m.status}));
     },
+    async finance(range){return request('rpc/nxg_event_finance_list',{},'POST',{p_start:range.start,p_end:range.end});},
     async save(value){return request('rpc/nxg_event_admin_save',{},'POST',{p_event_id:value.id,p_name:value.name,p_status:value.status,p_merchant_ids:value.merchantIds})},
     async event(id){if(!UUID.test(String(id)))throw new AdminEventError(400,'행사장 정보를 확인해 주세요.');const rows=await request('nxg_event_groups',{select:'id,name,status',id:'eq.'+id,status:'in.(test,active)',limit:'1'});return rows[0]||null;}
   }
