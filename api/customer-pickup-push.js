@@ -1,7 +1,7 @@
 import { createClient } from '@supabase/supabase-js'
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 import * as pushModule from 'web-push'
-import {isEventAllocationRef,validEventReceipt,eventClaimHash,loadEventPickup,verifiedEventCall,eventOrderPaid,eventOrderReady} from '../server/nxg-event-pickup.js'
+import {isEventAllocationRef,validEventReceipt,eventClaimHash,loadEventPickup,verifiedEventCall,eventOrderPaid,eventOrderReady,rearmEventPickup} from '../server/nxg-event-pickup.js'
 
 const webPush = pushModule.default ?? pushModule
 // Validate merchant identity for every pickup request.
@@ -208,7 +208,9 @@ export default async function handler(req,res) {
       if(!c) return res.status(200).json({success:true,skipped:true})
       if(c.order_id&&Number(c.order_id)!==id) return fail(409)
       const items=Array.isArray(o.items)?o.items.map(x=>short(x?.name||x?.product_name||'상품',40)+(Number(x?.quantity)>0?' × '+Number(x.quantity):'')).join(', '):'주문 상품'
-      if(!c.ready_at) {
+      if(isEventAllocationRef(o.pg_order_id)) {
+        await rearmEventPickup(db,c,o,{merchant_name:short(m.data.merchant_name,60),order_no:short(o.call_number||o.order_no||'-',20),item_summary:short(items,120)})
+      } else if(!c.ready_at) {
         const r=await db.from(claims).update({order_id:id,ready_at:now,merchant_name:short(m.data.merchant_name,60),order_no:short(o.call_number||o.order_no||'-',20),item_summary:short(items,120)}).eq('pg_order_id',o.pg_order_id).eq('merchant_id',merchantId).is('ready_at',null).or('order_id.is.null,order_id.eq.'+id)
         if(r.error) return fail(500)
       }

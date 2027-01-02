@@ -51,3 +51,28 @@ export async function verifiedEventCall(db,o,p,now=Date.now()){
  ]);
  return allocations.length===1&&parents.length===1&&ageOk(parents[0].approved_at,now)&&matches(allocations[0],o,p,parents[0])&&eventOrderPaid(allocations[0],o,p);
 }
+
+// Re-arm a previously sent event notification only for a newly recorded merchant call.
+// A duplicate request or an older call must not enqueue another notification.
+export async function rearmEventPickup(db,claim,order,details,now=Date.now()){
+ if(!claim||!order||!isEventAllocationRef(order.pg_order_id)||claim.pg_order_id!==order.pg_order_id||
+    Number(claim.merchant_id)!==Number(order.merchant_id)||Number(claim.order_id)!==Number(order.id)||!eventOrderReady(order))return false;
+ const called=Date.parse(order.last_called_at), previous=claim.ready_at?Date.parse(claim.ready_at):null;
+ if(!Number.isFinite(called)||Math.abs(now-called)>600000||(previous!==null&&(!Number.isFinite(previous)||called<=previous)))return false;
+ // Advance to the exact call timestamp. Compare-and-set prevents duplicate HTTP calls
+ // from re-arming a notification that was already sent for this particular press.
+ const next=new Date(called).toISOString();
+ let q=db.from('customer_pickup_push_claims').update({...details,ready_at:next})
+  .eq('pg_order_id',order.pg_order_id).eq('merchant_id',order.merchant_id).eq('order_id',order.id)
+  .gt('expires_at',new Date(now).toISOString());
+ q=claim.ready_at?q.eq('ready_at',claim.ready_at):q.is('ready_at',null);
+ const changed=await q.select('order_id');
+ if(changed.error)throw Error('Event call update failed');
+ if(changed.data?.length!==1)return false;
+ // Pending/sending subscriptions are not reset. Existing delivery still obtains
+ // its per-device pending -> sending lock.
+ const reset=await db.from('customer_pickup_push_subscriptions').update({status:'pending',sent_at:null})
+  .eq('order_id',order.id).in('status',['sent','failed']).gt('expires_at',new Date(now).toISOString());
+ if(reset.error)throw Error('Event recall queue update failed');
+ return true;
+}
