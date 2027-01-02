@@ -1,4 +1,3 @@
-import { mountNxgEventFinance } from './nxg-event-finance'
 import { openNxgMallOrders } from './nxg-mall-orders'
 /* NXG_TERMINAL_MID_2 */
 import { mountNxgReceiptShare } from './nxg-receipt-share'
@@ -14062,7 +14061,7 @@ rows.forEach((row) => {
       
           let query = supabase
             .from('payments')
-            .select('id,merchant_id,merchant_name,manager_admin_name,agency_admin_name,branch_admin_name,order_id,payment_key,payment_method,pg_company,pg_mid,approval_number,approved_at,created_at,amount,fee_amount,settlement_amount,cancel_amount,status,settlement_status,payout_status,payout_time,payout_hold,payout_hold_reason,payout_hold_at,payout_hold_by,payout_error_message,account_error_message,settlement_cycle,settlement_due_date', allPayments.length === 0 ? { count: 'exact' } : undefined)
+            .select('id,merchant_id,merchant_name,manager_admin_name,agency_admin_name,branch_admin_name,order_id,payment_key,payment_method,pg_company,pg_mid,approval_number,approved_at,created_at,amount,fee_amount,settlement_amount,cancel_amount,status,settlement_status,payout_status,payout_time,payout_hold,payout_hold_reason,payout_hold_at,payout_hold_by,payout_error_message,account_error_message,settlement_cycle,settlement_due_date,nxg_event_allocation_id,nxg_event_provider_due_date,nxg_event_provider_cost', allPayments.length === 0 ? { count: 'exact' } : undefined)
             .order('id', { ascending: false })
             .limit(pageSize)
       
@@ -14507,6 +14506,8 @@ branch_admin_name: string
           payment_ids: number[]
           
           payout_hold: boolean
+          eventHold: boolean
+          eventProviderDueDate: string | null
           payout_hold_reason: string | null
           payout_hold_at: string | null
           payout_hold_by: string | null
@@ -14526,8 +14527,13 @@ branch_admin_name: string
           }
 
 
+          // Event held allocations remain visible in the ordinary ledger, but
+          // never bypass the existing export / payout readiness checks.
+          const eventHold = Boolean(row.nxg_event_allocation_id) &&
+            row.status === 'paid' && row.payout_hold === true &&
+            Boolean(row.settlement_due_date) && Number(row.settlement_amount) >= 0
           if (
-            row.payout_status !== '\uCD9C\uAE08\uC644\uB8CC' &&
+            !eventHold && row.payout_status !== '\uCD9C\uAE08\uC644\uB8CC' &&
             (
               isBlockedPayoutPayment(row) ||
               !row.payout_status
@@ -14559,7 +14565,8 @@ branch_admin_name: string
               String(row.payout_status || ''),
               String(row.pg_company || '').trim() === '코페이'
                 ? settlementCycle
-                : ''
+                : '',
+              row.nxg_event_allocation_id ? row.nxg_event_provider_due_date : null
             ])
         
           const originalAmount = Number(row.amount || 0)
@@ -14606,6 +14613,8 @@ branch_admin_name: row.branch_admin_name || '',
                 payment_ids: [],
                 
                 payout_hold: row.payout_hold === true,
+                eventHold,
+                eventProviderDueDate: row.nxg_event_allocation_id ? row.nxg_event_provider_due_date : null,
                 payout_hold_reason: row.payout_hold_reason || null,
                 payout_hold_at: row.payout_hold_at || null,
                 payout_hold_by: row.payout_hold_by || null
@@ -14835,7 +14844,7 @@ let payoutCardView:
               (document.querySelector('#payout-end-date') as HTMLInputElement)?.value || ''
           
             return payoutRows.filter((row) => {
-              if (row.payout_hold === true) {
+              if (row.payout_hold === true && !row.eventHold) {
                 return false
               }
           
@@ -14856,7 +14865,9 @@ let payoutCardView:
               
                 let incomingDate = ''
               
-                if (pgCompany === '토스페이먼츠') {
+                if(row.eventProviderDueDate) {
+                  incomingDate = row.eventProviderDueDate
+                } else if (pgCompany === '토스페이먼츠') {
               
                   incomingDate =
                     getTossDepositDate(
@@ -15083,7 +15094,8 @@ const endDate =
           return sum + Number(row.settlement_amount || 0)
         }, 0)
 
-        const payoutCount = filteredRows.length
+        const payoutCount = filteredRows.filter(row => !row.payout_hold).length
+        const heldEventExpectedAmount = filteredRows.filter(row => row.eventHold).reduce((sum,row)=>sum+Number(row.settlement_amount || 0),0)
 
         const selectedPayoutPg =
   document.querySelector<HTMLSelectElement>(
@@ -15128,6 +15140,13 @@ const endDate =
       return sum
     }
 
+    if (row.nxg_event_allocation_id) {
+      const due = String(row.nxg_event_provider_due_date || '')
+      if (!due || row.nxg_event_provider_cost === null || row.nxg_event_provider_cost === undefined ||
+          (startDate && due < startDate) || (endDate && due > endDate)) return sum
+      // A single actual provider fee is allocated proportionally across merchants.
+      return sum + Number(row.amount || 0) - Number(row.cancel_amount || 0) - Number(row.nxg_event_provider_cost || 0)
+    }
     const merchantCycle =
       (row.settlement_due_date ? row.settlement_cycle : null) ||
       settlementCycleMap.get(Number(row.merchant_id))
@@ -15247,6 +15266,7 @@ const endDate =
               <div class="payout-summary-info">
                 <div class="payout-summary-title">출금예정금액</div>
                 <div class="payout-summary-value">${totalPayoutAmount.toLocaleString()}원</div>
+                ${heldEventExpectedAmount > 0 ? '<small>행사장 보류 '+heldEventExpectedAmount.toLocaleString()+'원</small>' : ''}
               </div>
             </div>
 
@@ -16190,7 +16210,7 @@ if (nextTop) {
   '</span>' +
 '</td>' +
 
-            '<td>' + (row.pg_company || '-') + '</td>' +
+            '<td>' + (row.pg_company || '-') + (row.eventProviderDueDate ? '<br/>행사장' : '') + '</td>' +
             '<td>' + amount.toLocaleString() + '원</td>' +
             '<td>' + feeAmount.toLocaleString() + '원</td>' +
             '<td>' + payoutAmount.toLocaleString() + '원</td>' +
@@ -17360,7 +17380,6 @@ document.querySelector('#payout-target-filter')
 const payoutInitialRenderStart = performance.now()
 
 renderPayoutTable()
-mountNxgEventFinance(searchBox,'payout')
 
 console.log(
   '[출금관리] 최초 화면 렌더링:',
@@ -18931,6 +18950,8 @@ const savedHeadOfficeKeyword =
           pg_company,
 pg_mid,
 payment_method,
+nxg_event_allocation_id,
+nxg_event_provider_cost,
 branch_admin_id,
           branch_fee_rate,
           agency_admin_id,
@@ -19502,8 +19523,9 @@ try {
             
             
             const pgTotalCost =
-              pgFeeAmount +
-              pgFeeVat 
+              payment.nxg_event_allocation_id
+                ? Number(payment.nxg_event_provider_cost || 0)
+                : pgFeeAmount + pgFeeVat
   
               const headOfficeCommission =
               Math.max(
@@ -21568,10 +21590,6 @@ const paymentQueryStartDate =
 const paymentQueryEndDate =
   savedPaymentFilters?.endDate || ''
 
-if (savedPaymentFilters?.pg !== 'toss' && savedPaymentFilters?.dateType !== 'canceled_at') {
-  mountNxgEventFinance(searchBox,'payment',{start:paymentQueryStartDate,end:paymentQueryEndDate})
-}
-
 const paymentQueryStart =
   paymentQueryStartDate
     ? new Date(paymentQueryStartDate + 'T00:00:00+09:00').toISOString()
@@ -22174,7 +22192,7 @@ if (dateType === 'created_at') {
         ).toLowerCase(),
         
         approval_number: String(
-          payment.approval_number || ''
+          payment.nxg_event_shared_approval_number || payment.approval_number || ''
         ).toLowerCase(),
         
         payment_key: String(
@@ -22454,7 +22472,7 @@ const filteredVisiblePayments =
             '',
 
           승인번호:
-            payment.approval_number || '',
+            payment.nxg_event_allocation_id ? ('공동 승인 ' + (payment.nxg_event_shared_approval_number || '')) : (payment.approval_number || ''),
 
           취소일:
             payment.canceled_at || '',
@@ -22781,7 +22799,9 @@ visiblePayments.forEach((payment, index) => {
     '<td>' + (index + 1) + '</td>' +
     '<td>' +
   formatDate(payment.created_at) + '<br/>' +
-  '<button type="button" ' +
+  (payment.nxg_event_allocation_id
+    ? '<span>공동 승인 ' + String(payment.nxg_event_shared_approval_number || '-').replace(/[^A-Za-z0-9가-힣 -]/g,'') + '</span>'
+    : '<button type="button" ' +
     'class="admin-receipt-btn admin-receipt-link" ' +
     'data-order="' + (payment.order_id || '') + '" ' +
     'data-approval-number="' + (payment.approval_number || '') + '" ' +
@@ -22795,11 +22815,11 @@ visiblePayments.forEach((payment, index) => {
     'data-status="' + (payment.status || '') + '"' +
   '>' +
   (payment.approval_number || '-') +
-  '</button>' +
+  '</button>') +
 '</td>' +
     '<td>' +
   '<button type="button" class="payment-cancel-link" data-id="' + payment.id + '"' +
-  (payment.status === 'partial_cancel' ? ' disabled title="부분취소 내역"' : '') +
+  (payment.nxg_event_allocation_id ? ' disabled title="행사장 공동 승인 취소는 코페이 원거래 확인 필요"' : payment.status === 'partial_cancel' ? ' disabled title="부분취소 내역"' : '') +
   '>' +
   cancelStatusText +
     '<br/>' +

@@ -19,6 +19,7 @@ type PaymentRow = {
   amount: number | string | null
   status: string | null
   pg_order_no: string | null
+  nxg_event_allocation_id: string | null
   pg_mid: string | null
   order_id: string | null
   pg_company: string | null
@@ -463,6 +464,7 @@ export default async function handler(
           amount,
           status,
           pg_order_no,
+          nxg_event_allocation_id,
           pg_mid,
           order_id,
           pg_company,
@@ -708,6 +710,10 @@ export default async function handler(
       }
     }
 
+
+    if (payment.nxg_event_allocation_id) {
+      return res.status(409).json({success:false,message:'행사장 공동결제는 가맹점별 취소요청으로 처리해 주세요.'})
+    }
 
     const pgOrderNo =
       String(
