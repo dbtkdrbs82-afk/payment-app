@@ -24390,6 +24390,8 @@ if (settlementPaymentDates.length > 0) {
       order_id,
       payment_key,
       approval_number,
+      nxg_event_allocation_id,
+      nxg_event_shared_approval_number,
       card_number,
       card_company,
       installment_months,
@@ -26835,6 +26837,7 @@ const hotelCustomerRequestHtml =
 
     const paymentForOrder =
     (merchantReceiptPayments || []).find((payment: any) => {
+      if (order.nxg_event_allocation_id) return Number(payment.id) === Number(order.payment_id) && payment.nxg_event_allocation_id === order.nxg_event_allocation_id
       const paymentOrderId =
         String(payment.order_id || '')
           .replace(/[^a-zA-Z0-9]/g, '')
@@ -26875,7 +26878,7 @@ const hotelCustomerRequestHtml =
     })
 
   const receiptApprovalNumber =
-    paymentForOrder?.approval_number || '-'
+    order.nxg_event_allocation_id ? '공동 승인 ' + (paymentForOrder?.nxg_event_shared_approval_number || '-') : (paymentForOrder?.approval_number || '-')
 
   const receiptPaymentKey =
     paymentForOrder?.payment_key || '-'
@@ -27415,6 +27418,11 @@ receiptButtons.forEach((button) => {
     const receiptOrder = (orders || []).find(
       (o: any) => String(o.id) === target.dataset.id
     )
+
+    if (receiptOrder?.nxg_event_allocation_id) {
+      alert('행사장 통합결제는 본사에서 실제 원거래 영수증을 확인해 주세요.')
+      return
+    }
 
     const receiptMatches = (merchantReceiptPayments || []).filter(
       (p: any) => receiptOrder &&
@@ -28773,6 +28781,9 @@ document.querySelector('#sales-search')
           (item as HTMLElement).getAttribute('data-created-at') || ''
         )
 
+        const selectedOrder = (orders || []).find((o:any) => String(o.id) === (item as HTMLElement).getAttribute('data-id'))
+        const direct = document.querySelector<HTMLButtonElement>('#direct-cancel-button')
+        if (direct) direct.style.display = selectedOrder?.nxg_event_allocation_id ? 'none' : ''
         modal.style.display = 'flex'
       }
     })
@@ -28867,13 +28878,18 @@ document.querySelector('#close-cancel-modal')
         await supabase
           .from('orders')
           .select(
-            'id, merchant_id, total_amount, order_no'
+            'id, merchant_id, total_amount, order_no,nxg_event_allocation_id'
           )
           .eq('id', orderId)
           .single()
 
       if (orderFindError || !order) {
         alert('주문정보를 불러오지 못했습니다.')
+        return
+      }
+
+      if (order.nxg_event_allocation_id) {
+        alert('행사장 공동결제는 본사 승인요청으로 처리해 주세요.')
         return
       }
 
@@ -29117,7 +29133,7 @@ location.reload()
         await supabase
           .from('orders')
           .select(
-            'id, order_no, merchant_id, total_amount, created_at, payment_key'
+            'id, order_no, merchant_id, total_amount, created_at, payment_key,payment_id,nxg_event_allocation_id'
           )
           .eq('id', orderId)
           .single()
@@ -29127,7 +29143,7 @@ location.reload()
         return
       }
 
-      if (!order.payment_key) {
+      if (!order.payment_key && !(order.nxg_event_allocation_id && order.payment_id)) {
         alert(
           '이 주문에 결제 거래번호가 연결되어 있지 않습니다.\n' +
           '승인번호 연결 작업이 필요합니다.'
@@ -29135,14 +29151,15 @@ location.reload()
         return
       }
       
-      const { data: payment, error: paymentError } =
-        await supabase
+      const paymentLookup = supabase
           .from('payments')
           .select(
             'id, amount, settlement_amount, manager_admin_id, manager_admin_name, status, created_at, payment_key'
           )
-          .eq('payment_key', order.payment_key)
-          .maybeSingle()
+      const { data: payment, error: paymentError } =
+        await (order.nxg_event_allocation_id
+          ? paymentLookup.eq('id', Number(order.payment_id)).eq('merchant_id', Number(order.merchant_id)).eq('nxg_event_allocation_id', order.nxg_event_allocation_id).eq('status','paid').eq('amount',Number(order.total_amount))
+          : paymentLookup.eq('payment_key', order.payment_key)).maybeSingle()
 
       if (paymentError) {
         alert(
