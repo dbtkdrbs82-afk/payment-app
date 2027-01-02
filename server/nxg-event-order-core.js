@@ -57,7 +57,7 @@ export function makePgHandler({store,secret,allowedOrigins,enabled=true}){
   try{
    await requireMaster(req.headers,secret,store);
    const id=req.query?.event;if(!uuid(id))throw new AdminEventError(400,'행사장 확인 필요');
-   const event=await store.event(id);if(!event||!['draft','test','closed'].includes(event.status))throw new AdminEventError(404,'테스트 행사장 확인 필요');
+   const event=await store.event(id);if(!event||!['draft','test','active','closed'].includes(event.status))throw new AdminEventError(404,'테스트 행사장 확인 필요');
    if(req.method==='GET')return res.status(200).json(await store.config(id));
    if(req.method!=='POST')return res.status(405).json({error:'허용되지 않은 요청'});
    if(!sameOrigin(req.headers,allowedOrigins))throw new AdminEventError(403,'관리자 페이지에서 다시 시도해 주세요.');

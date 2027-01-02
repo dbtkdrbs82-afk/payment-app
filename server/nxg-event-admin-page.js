@@ -7,7 +7,7 @@ export const ADMIN_PAGE=`<!doctype html><html lang="ko"><meta charset="utf-8"><m
 <h2>참여 가맹점 <span id="count" class="pill">0곳</span></h2><div id="selected"></div><p class="muted">행사 QR은 동일하게 유지되며 참여 매장 변경은 즉시 테스트 주문창에 반영됩니다.</p>
 <button id="save" class="primary">행사장 저장</button><p id="statusMsg" aria-live="polite"></p><section id="pgSection" class="hidden"><h2>행사장 전용 PG MID 후보</h2><p class="notice">PG 보관함에서 후보만 연결합니다. 실제 MID 배정·예약·결제는 하지 않으며 사용 가능한 MID만 보관함에서 선택하세요. MID와 인증키는 고객에게 노출하지 않습니다.</p><div id="pgSlots"></div><label for="pgSelect">PG 보관함 항목 선택</label><select id="pgSelect"><option value="">선택</option></select><button id="pgAdd" type="button">+ PG MID 후보 등록</button><p id="pgMsg" class="muted"></p><div class="row"><h2>테스트 주문내역</h2><button id="pgRefresh">새로고침</button></div><div id="eventOrders"></div><h2>행사장 실승인 테스트</h2><div id="pilotArea"><p class="muted">상태 조회 중...</p></div><p id="pilotMsg" role="status" aria-live="polite"></p></section></section></div></main>
 <script>
-const ep='/api/nxg-event-admin',el=id=>document.getElementById(id),statusName={draft:'준비중',test:'테스트',closed:'종료'};
+const ep='/api/nxg-event-admin',el=id=>document.getElementById(id),statusName={draft:'준비중',test:'테스트',active:'운영',closed:'종료'};
 let events=[],selected=new Map(),editing=null,busy=false,searchVersion=0,pgVersion=0,pgBusy=false;
 function node(tag,text,cls){const x=document.createElement(tag);if(text!==undefined)x.textContent=text;if(cls)x.className=cls;return x}
 function button(name,fn,cls){const b=node('button',name,cls);b.type='button';b.onclick=fn;return b}
@@ -24,7 +24,7 @@ el('searchBtn').onclick=search;el('search').onkeydown=e=>{if(e.key==='Enter'){e.
 el('copy').onclick=async()=>{try{await navigator.clipboard.writeText(el('orderLink').href);msg('주문 주소 복사 완료')}catch{msg('주소를 직접 선택해 복사해주세요.')}};
 el('save').onclick=async()=>{if(busy)return;const name=el('name').value.trim(),state=el('state').value;if(!name||!selected.size){msg('행사명과 참여 가맹점을 입력하세요.');return;}busy=true;el('save').disabled=true;msg('저장 중...');try{const data=await api('',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:editing,name,status:state,merchantIds:[...selected.keys()]})});busy=false;await refresh(data.id);msg('행사장 저장 완료');}catch(e){msg(e.message)}finally{busy=false;el('save').disabled=false}};
 async function pgApi(path='',opt={}){if(!editing)throw Error('행사장을 먼저 저장해 주세요.');const r=await fetch('/api/nxg-event-pg-config?event='+encodeURIComponent(editing)+path,opt),data=await r.json();if(!r.ok)throw Error(data.error||'조회 실패');return data}
-async function loadPg(){if(!editing)return;const version=++pgVersion,selectedId=editing;el('pgMsg').textContent='조회 중...';const slots=el('pgSlots'),pool=el('pgSelect'),orders=el('eventOrders');slots.replaceChildren();const placeholder=node('option','선택');placeholder.value='';pool.replaceChildren(placeholder);orders.replaceChildren();el('pilotArea').replaceChildren(node('p','상태 조회 중...','muted'));try{const data=await pgApi();if(version!==pgVersion||selectedId!==editing)return;for(const slot of data.slots){const row=node('div',undefined,'row');const d=node('div');d.append(node('b',slot.maskedMid),node('small',(slot.cycle||'')+' · '+(slot.available?'후보 등록':'보관함 확인 필요')+' · 월 한도 '+Number(slot.monthlyLimit).toLocaleString('ko-KR')+'원','muted'));row.append(d,button('후보 제외',()=>changePg('remove',slot.id)));slots.append(row)}if(!data.slots.length)slots.append(node('p','등록한 PG 후보가 없습니다.','muted'));for(const p of data.pool){const o=node('option',p.maskedMid+' · '+p.cycle+' 정산');o.value=p.id;pool.append(o)}for(const o of data.orders){const row=node('div',undefined,'row');const d=node('div');d.append(node('b','테스트 주문 '+o.id.slice(0,8)),node('small','결제 전 · '+o.allocations.map(x=>x.name+' '+Number(x.amount).toLocaleString('ko-KR')+'원').join(' / '),'muted'));row.append(d,node('b',Number(o.total).toLocaleString('ko-KR')+'원'));orders.append(row)}if(!data.orders.length)orders.append(node('p','아직 테스트 주문이 없습니다.','muted'));el('pgMsg').textContent='PG 후보 '+data.slots.length+'개 · 보관함 유지';await loadPilot(data,version,selectedId);}catch(e){if(version===pgVersion)el('pgMsg').textContent=e.message}}
+async function loadPg(){if(!editing)return;const version=++pgVersion,selectedId=editing;el('pgMsg').textContent='조회 중...';const slots=el('pgSlots'),pool=el('pgSelect'),orders=el('eventOrders');slots.replaceChildren();const placeholder=node('option','선택');placeholder.value='';pool.replaceChildren(placeholder);orders.replaceChildren();el('pilotArea').replaceChildren(node('p','상태 조회 중...','muted'));try{const data=await pgApi();if(version!==pgVersion||selectedId!==editing)return;for(const slot of data.slots){const row=node('div',undefined,'row');const d=node('div');d.append(node('b',slot.maskedMid),node('small',(slot.cycle||'')+' · '+(slot.available?'후보 등록':'보관함 확인 필요')+' · 월 한도 '+Number(slot.monthlyLimit).toLocaleString('ko-KR')+'원','muted'));row.append(d,button('후보 제외',()=>changePg('remove',slot.id)));slots.append(row)}if(!data.slots.length)slots.append(node('p','등록한 PG 후보가 없습니다.','muted'));for(const p of data.pool){const o=node('option',p.maskedMid+' · '+p.cycle+' 정산');o.value=p.id;pool.append(o)}for(const o of data.orders){const row=node('div',undefined,'row');const d=node('div');d.append(node('b','주문 '+o.id.slice(0,8)),node('small',({paid:'승인 완료',review:'확인 필요',payment_pending:'결제 대기',expired:'인증 만료 · 미승인',test_pending:'테스트 주문'}[o.status]||o.status)+' · '+o.allocations.map(x=>x.name+' '+Number(x.amount).toLocaleString('ko-KR')+'원').join(' / '),'muted'));row.append(d,node('b',Number(o.total).toLocaleString('ko-KR')+'원'));orders.append(row)}if(!data.orders.length)orders.append(node('p','아직 테스트 주문이 없습니다.','muted'));el('pgMsg').textContent='PG 후보 '+data.slots.length+'개 · 보관함 유지';await loadPilot(data,version,selectedId);}catch(e){if(version===pgVersion)el('pgMsg').textContent=e.message}}
 async function changePg(action,id){if(pgBusy||!id||!editing)return;pgBusy=true;el('pgAdd').disabled=true;const group=editing;try{await pgApi('',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,id})});if(group===editing)await loadPg();}catch(e){el('pgMsg').textContent=e.message}finally{pgBusy=false;el('pgAdd').disabled=false}}
 
 let pilotBusy=false,pilotDiagnostic='';
@@ -50,17 +50,17 @@ async function loadPilot(data,version,group){
  try{
  const state=await pilotApi(group);
  if(version!==pgVersion||group!==editing)return;
- box.replaceChildren(node('p',state.live?'실제 카드 승인 테스트 사용 가능 (본사 전용)':'실승인 비활성 · 전용 MID 및 콜백 설정 확인 후 사용','notice'));
- if(state.slot){box.append(node('p','메인 테스트 MID '+state.slot.maskedMid+' · '+state.slot.cycle,'name'))}
+ box.replaceChildren(node('p',state.eventStatus==='active'&&state.operational?'운영 중 · 고객 QR에서 결제 진행':state.operational?'행사장 전용 MID 확정 후 운영 상태로 변경 가능':state.live?'실제 카드 승인 테스트 사용 가능 (본사 전용)':'실승인 비활성 · 전용 MID 및 콜백 설정 확인 후 사용','notice'));
+ if(state.slot){box.append(node('p','메인 PG MID '+state.slot.maskedMid+' · '+state.slot.cycle,'name'))}
  else{
-  box.append(node('p','행사장 전용 테스트 MID 미배정','muted'));
-  for(const slot of data.slots.filter(s=>s.available)){const r=node('div',undefined,'row');r.append(node('b',slot.maskedMid+' · '+slot.cycle));const b=button('테스트 MID 확정',()=>bindPilot(group,slot));b.disabled=!state.live;r.append(b);box.append(r)}
+  box.append(node('p','행사장 전용 PG MID 미배정','muted'));
+  for(const slot of data.slots.filter(s=>s.available)){const r=node('div',undefined,'row');r.append(node('b',slot.maskedMid+' · '+slot.cycle));const b=button('전용 MID 확정',()=>bindPilot(group,slot));b.disabled=!state.live&&!state.operational;r.append(b);box.append(r)}
  }
- const names={expired:'인증 만료 · 미승인',prepared:'인증 대기',confirming:'승인 확인 중',approved:'테스트 승인 완료 · 취소 확인 필요',review:'거래내역 확인 필요'};
+ const names={expired:'인증 만료 · 미승인',prepared:'인증 대기',confirming:'승인 확인 중',approved:'카드 승인 완료',review:'거래내역 확인 필요'};
  for(const o of data.orders){
   const prior=state.payments.find(p=>p.orderId===o.id),r=node('div',undefined,'row');
-  const d=node('div');d.append(node('b','테스트 주문 '+o.id.slice(0,8)+' · '+Number(o.total).toLocaleString('ko-KR')+'원'),node('small',prior?(names[prior.status]||prior.status):'승인 전','muted'));if(prior){d.append(node('small','PG 주문번호: '+prior.pgOrderNo,'muted'));if(prior.approvalNumber)d.append(node('small',' · 승인번호: '+prior.approvalNumber+' · TID: '+prior.tid,'muted'))}r.append(d);
-  const b=button('실승인 테스트',()=>payPilot(group,o));b.disabled=!state.live||!state.slot||Boolean(prior)||state.payments.some(p=>p.status!=='expired')||Number(o.total)>Number(state.maxAmount)||Number(o.total)<100;r.append(b);box.append(r)
+  const d=node('div');d.append(node('b','주문 '+o.id.slice(0,8)+' · '+Number(o.total).toLocaleString('ko-KR')+'원'),node('small',prior?(names[prior.status]||prior.status):'승인 전','muted'));if(prior){d.append(node('small','PG 주문번호: '+prior.pgOrderNo,'muted'));if(prior.approvalNumber)d.append(node('small',' · 승인번호: '+prior.approvalNumber+' · TID: '+prior.tid,'muted'))}r.append(d);
+  const b=button('실승인 테스트',()=>payPilot(group,o));b.hidden=state.eventStatus==='active';b.disabled=!state.live||!state.slot||Boolean(prior)||state.payments.some(p=>p.status!=='expired')||Number(o.total)>Number(state.maxAmount)||Number(o.total)<100;r.append(b);box.append(r)
  }
  }catch(e){if(version===pgVersion&&group===editing)box.replaceChildren(node('p',e.message,'notice'));}
 }
@@ -105,3 +105,15 @@ el('pgAdd').onclick=()=>{if(el('pgSelect').value)changePg('add',el('pgSelect').v
 reset();refresh().catch(e=>{el('list').textContent=e.message;msg(e.message)});
 </script></html>`;
 
+
+export function renderAdminPage(operationEnabled){
+ if(!operationEnabled)return ADMIN_PAGE;
+ return ADMIN_PAGE
+  .replace('<option value="closed">종료</option>','<option value="active">운영</option><option value="closed">종료</option>')
+  .replace('행사장 본사 테스트','NXG PICK 행사장 관리')
+  .replace('본사 관리자 전용 · 테스트 주문 및 실승인 검증 · 실제 가맹점 정산 미연동.','행사 등록 · 참여 가맹점 지정 · 전용 PG MID · 주문 및 승인내역 관리')
+  .replaceAll('행사장 주문 QR (본사 검증용)','행사장 주문 QR')
+  .replace('행사 QR은 동일하게 유지되며 참여 매장 변경은 즉시 테스트 주문창에 반영됩니다.','행사 QR은 동일하게 유지되며 참여 매장 변경은 고객 주문창에 반영됩니다.')
+  .replace('PG 보관함에서 후보만 연결합니다. 실제 MID 배정·예약·결제는 하지 않으며 사용 가능한 MID만 보관함에서 선택하세요. MID와 인증키는 고객에게 노출하지 않습니다.','보관함의 미사용 PG MID를 선택한 후 행사장 전용으로 확정하세요.')
+  .replace('테스트 주문내역','행사 주문내역').replace('행사장 실승인 테스트','PG 승인내역');
+}

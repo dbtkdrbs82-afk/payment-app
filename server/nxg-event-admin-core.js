@@ -27,11 +27,11 @@ export async function requireMaster(headers,secret,store){
   if(actor.role!=='MASTER')throw new AdminEventError(403,'본사 관리자만 사용할 수 있습니다.');
   return actor;
 }
-export function validateSave(body){
+export function validateSave(body,operationEnabled=false){
   if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(k=>!['id','name','status','merchantIds'].includes(k)))throw new AdminEventError(400,'행사장 정보를 확인해 주세요.');
   const name=typeof body.name==='string'?body.name.trim():'';
   const id=body.id??null,status=body.status;
-  if((id!==null&&(typeof id!=='string'||!UUID.test(id)))||!name||name.length>120||!['draft','test','closed'].includes(status))throw new AdminEventError(400,'행사장 정보를 확인해 주세요.');
+  if((id!==null&&(typeof id!=='string'||!UUID.test(id)))||!name||name.length>120||!(operationEnabled?['draft','test','active','closed']:['draft','test','closed']).includes(status))throw new AdminEventError(400,'행사장 정보를 확인해 주세요.');
   if(!Array.isArray(body.merchantIds)||body.merchantIds.length<1||body.merchantIds.length>100)throw new AdminEventError(400,'참여 가맹점을 선택해 주세요.');
   const merchantIds=body.merchantIds.map(x=>String(x));
   if(merchantIds.some(x=>!ID.test(x))||new Set(merchantIds).size!==merchantIds.length)throw new AdminEventError(400,'가맹점 목록을 확인해 주세요.');
@@ -52,7 +52,7 @@ export function previewOrigin(env){
 // Admin and test-order writes require a verified MASTER session; catalogue and quotes are public via the event QR.
 export const PRODUCTION_EVENT_ORIGIN='https://app.nxgsoft.co.kr';
 export function eventEnvironment(env){
-  if(env.VERCEL_ENV==='production'&&env.VERCEL_GIT_COMMIT_REF==='main')return {enabled:true,production:true,origin:PRODUCTION_EVENT_ORIGIN,allowedOrigins:[PRODUCTION_EVENT_ORIGIN,'https://payment-app-ybtf.vercel.app']};
+  if(env.VERCEL_ENV==='production'&&env.VERCEL_GIT_COMMIT_REF==='main')return {enabled:true,production:true,operationEnabled:env.NXG_EVENT_OPERATION_ENABLED==='1'&&UUID.test(String(env.NXG_EVENT_OPERATION_EVENT_ID||'')),operationEventId:UUID.test(String(env.NXG_EVENT_OPERATION_EVENT_ID||''))?env.NXG_EVENT_OPERATION_EVENT_ID:null,origin:PRODUCTION_EVENT_ORIGIN,allowedOrigins:[PRODUCTION_EVENT_ORIGIN,'https://payment-app-ybtf.vercel.app']};
   if(env.VERCEL_ENV==='preview'&&env.NXG_EVENT_TEST_ENABLED==='1')return {enabled:true,production:false,origin:previewOrigin(env),allowedOrigins:[previewOrigin(env),previewOrigin({VERCEL_URL:env.VERCEL_URL})]};
   return {enabled:false};
 }
@@ -84,7 +84,7 @@ export function makeAdminStore(base,key,fetcher=fetch){
   return {
     async actor(session){const rows=await request('admin_users',{select:'id,login_id,role,status',id:'eq.'+session.id,login_id:'eq.'+session.login_id,status:'eq.사용중',limit:'1'});return rows[0]||null;},
     async list(){
-      const groups=await readAll('nxg_event_groups',{select:'id,name,status,created_at',status:'in.(draft,test,closed)',order:'created_at.desc,id.asc'});
+      const groups=await readAll('nxg_event_groups',{select:'id,name,status,created_at',status:'in.(draft,test,active,closed)',order:'created_at.desc,id.asc'});
       if(!groups.length)return [];
       const members=await readAll('nxg_event_group_members',{select:'event_id,merchant_id,sort_order',event_id:'in.('+groups.map(x=>x.id).join(',')+')',order:'sort_order.asc,id.asc'});
       const ids=[...new Set(members.map(m=>String(m.merchant_id)))];
@@ -99,6 +99,6 @@ export function makeAdminStore(base,key,fetcher=fetch){
       return (await request('merchants',{...filter,select:'id,merchant_name,status',status:'eq.운영',order:'merchant_name.asc,id.asc',limit:'30'})).map(m=>({id:String(m.id),name:m.merchant_name,status:m.status}));
     },
     async save(value){return request('rpc/nxg_event_admin_save',{},'POST',{p_event_id:value.id,p_name:value.name,p_status:value.status,p_merchant_ids:value.merchantIds})},
-    async event(id){if(!UUID.test(String(id)))throw new AdminEventError(400,'행사장 정보를 확인해 주세요.');const rows=await request('nxg_event_groups',{select:'id,name,status',id:'eq.'+id,status:'eq.test',limit:'1'});return rows[0]||null;}
+    async event(id){if(!UUID.test(String(id)))throw new AdminEventError(400,'행사장 정보를 확인해 주세요.');const rows=await request('nxg_event_groups',{select:'id,name,status',id:'eq.'+id,status:'in.(test,active)',limit:'1'});return rows[0]||null;}
   }
 }
